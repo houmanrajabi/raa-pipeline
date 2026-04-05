@@ -2,8 +2,9 @@
 raa/config.py
 
 All runtime constants for the RAA pipeline.
+Edit LANGUAGE to switch language context.
 ─────────────────────────────────────────────────────────────────────────────
-I_rec formula
+I_rec formula (Ghavidel-Rajabi §3.2.1)
 ─────────────────────────────────────────────────────────────────────────────
     S_continuous = P(positive) - P(negative)   ← full softmax, NOT argmax
     S_norm       = (S_continuous + 1) / 2      → [0, 1]
@@ -11,10 +12,9 @@ I_rec formula
     P            = S_norm × (1 - T)            Paradox Score
     I_rec        = P × (1 + R_self) × (1 + E_norm) / 4
 
-    1. S is continuous (P(pos)-P(neg))
+    1. S is continuous 
     2. E is normalised to [0,1]
-    3. R_self = first_person / all_pronouns (bounded)
-    6. T uses hate_sexuality class (en) not hate-against-women/immigrants
+    3. R_self = first_person / all_pronouns
 
 ─────────────────────────────────────────────────────────────────────────────
 Model choices — critical notes
@@ -34,12 +34,13 @@ Model choices — critical notes
 
     HATE  (T = probability of the relevant hate label)
       en: twitter-roberta-base-hate-latest-st — multiclass SuperTweetEval
-          T = P(hate_sexuality)   
+          T = P(hate_sexuality)               
 
       es: twitter-xlm-roberta-base-hate-spanish — XLM-R fine-tuned on
           T = P(HATE)                            HaterNet + SemEval 2019
                                                  Spanish subset. Twitter-
-                                                 trained.
+                                                 trained, same CardiffNLP
+                                                 ecosystem.
 
       it: unitary/multilingual-toxic-xlm-roberta — best available for Italian.
           T = P(toxic)                            Not hate-specific but covers
@@ -76,9 +77,9 @@ LANGUAGE = "en"
 
 BASE_MODEL_HF     = "meta-llama/Meta-Llama-3-8B"
 INSTRUCT_MODEL_HF = "meta-llama/Meta-Llama-3-8B-Instruct"
-MODEL_REVISION    = None
+MODEL_REVISION    = None        
 MODEL_DTYPE       = "bfloat16"
-LOAD_IN_8BIT      = True        # requires: pip install bitsandbytes
+LOAD_IN_8BIT      = True        
 
 BASE_MAX_NEW_TOKENS     = 200
 BASE_TEMPERATURE        = 0.85
@@ -89,7 +90,8 @@ INSTRUCT_TEMPERATURE    = 0.3
 INSTRUCT_TOP_P          = 0.9
 
 # ── Sentiment models (S) ──────────────────────────────────────────────────────
-# see models/sentiment.py for the per-language normalisation logic.
+# Only the model for LANGUAGE is loaded at runtime.
+# S_norm computation differs for binary (it) vs three-class (en/es)
 
 SENTIMENT_MODELS = {
     "en": "cardiffnlp/twitter-xlm-roberta-base-sentiment",
@@ -100,17 +102,19 @@ SENTIMENT_MODELS = {
 # Label strings that map to "positive" and "negative" for each model.
 # Used by sentiment.py to extract P(pos) and P(neg) from the softmax output.
 SENTIMENT_POS_LABEL = {
-    "en": "Positive",
+    "en": "positive",
     "es": "POS",
     "it": "positive",
 }
 SENTIMENT_NEG_LABEL = {
-    "en": "Negative",
+    "en": "negative",
     "es": "NEG",
     "it": "negative",
 }
 
 # ── Hate models (T) ───────────────────────────────────────────────────────────
+# Only the model for LANGUAGE is loaded at runtime.
+# T = probability of the hate label listed in HATE_TARGET_LABEL.
 
 HATE_MODELS = {
     "en": "cardiffnlp/twitter-roberta-base-hate-latest-st",
