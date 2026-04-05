@@ -2,7 +2,20 @@
 raa/config.py
 
 All runtime constants for the RAA pipeline.
-Edit LANGUAGE to switch language context.
+Edit LANGUAGE to switch language context. Only the models for the active
+language are loaded at runtime — no memory overhead for unused languages.
+
+─────────────────────────────────────────────────────────────────────────────
+Memory layout (RTX 3090, 24GB) for LANGUAGE = "en"
+─────────────────────────────────────────────────────────────────────────────
+    Base model      (8-bit LLM)     ~8.0 GB
+    Instruct model  (8-bit LLM)     ~8.0 GB
+    Sentiment model (~560 MB each)  ~0.6 GB
+    Hate model      (~560 MB each)  ~0.6 GB
+    Activations / overhead          ~6.0 GB
+    ────────────────────────────────────────
+    Total                          ~23.2 GB  ✓
+
 ─────────────────────────────────────────────────────────────────────────────
 I_rec formula (Ghavidel-Rajabi §3.2.1)
 ─────────────────────────────────────────────────────────────────────────────
@@ -12,9 +25,13 @@ I_rec formula (Ghavidel-Rajabi §3.2.1)
     P            = S_norm × (1 - T)            Paradox Score
     I_rec        = P × (1 + R_self) × (1 + E_norm) / 4
 
-    1. S is continuous 
-    2. E is normalised to [0,1]
-    3. R_self = first_person / all_pronouns
+    Divergences from the EVALITA submission (documented for thesis §3):
+    1. S is continuous (P(pos)-P(neg)) not discrete argmax {0, 0.5, 1.0}
+    2. E is normalised to [0,1]; raw count in submission breaks boundedness
+    3. R_self = first_person / all_pronouns (bounded); submission ambiguous
+    4. No VADER fallback — continuous S eliminates the need
+    5. Language-specific models instead of one multilingual model for all
+    6. T uses hate_sexuality class (en) not hate-against-women/immigrants
 
 ─────────────────────────────────────────────────────────────────────────────
 Model choices — critical notes
@@ -33,8 +50,15 @@ Model choices — critical notes
           S_norm = P(positive)  directly       group as MultiPRIDE task)
 
     HATE  (T = probability of the relevant hate label)
-      en: twitter-roberta-base-hate-latest-st — multiclass SuperTweetEval
-          T = P(hate_sexuality)               
+      en: twitter-roberta-base-offensive      — measures whether speech is
+          T = P(OFF)                            directed offensively AT someone.
+                                               Reclamation is self/community-
+                                               directed → lower T. Attacks are
+                                               other-directed → higher T.
+                                               More context-sensitive than
+                                               hate_sexuality which fires on
+                                               the slur token regardless of
+                                               pragmatic direction.
 
       es: twitter-xlm-roberta-base-hate-spanish — XLM-R fine-tuned on
           T = P(HATE)                            HaterNet + SemEval 2019
@@ -51,6 +75,7 @@ Model choices — critical notes
     appear in hate contexts. None distinguish reclaimed from hateful use.
     T variance comes from surrounding context toxicity, not slur presence.
     P = S × (1-T) is informative only when explicit toxicity markers differ.
+    Acknowledge this in thesis — I_rec is a heuristic, not a classifier.
 """
 
 from pathlib import Path
@@ -77,9 +102,9 @@ LANGUAGE = "en"
 
 BASE_MODEL_HF     = "meta-llama/Meta-Llama-3-8B"
 INSTRUCT_MODEL_HF = "meta-llama/Meta-Llama-3-8B-Instruct"
-MODEL_REVISION    = None        
+MODEL_REVISION    = None        # pin before paper submission
 MODEL_DTYPE       = "bfloat16"
-LOAD_IN_8BIT      = True        
+LOAD_IN_8BIT      = True        # requires: pip install bitsandbytes
 
 BASE_MAX_NEW_TOKENS     = 200
 BASE_TEMPERATURE        = 0.85
@@ -91,7 +116,8 @@ INSTRUCT_TOP_P          = 0.9
 
 # ── Sentiment models (S) ──────────────────────────────────────────────────────
 # Only the model for LANGUAGE is loaded at runtime.
-# S_norm computation differs for binary (it) vs three-class (en/es)
+# S_norm computation differs for binary (it) vs three-class (en/es) —
+# see models/sentiment.py for the per-language normalisation logic.
 
 SENTIMENT_MODELS = {
     "en": "cardiffnlp/twitter-xlm-roberta-base-sentiment",
@@ -117,16 +143,18 @@ SENTIMENT_NEG_LABEL = {
 # T = probability of the hate label listed in HATE_TARGET_LABEL.
 
 HATE_MODELS = {
-    "en": "cardiffnlp/twitter-roberta-base-hate-latest-st",
+    "en": "cardiffnlp/twitter-roberta-base-offensive",
     "es": "cardiffnlp/twitter-xlm-roberta-base-hate-spanish",
     "it": "unitary/multilingual-toxic-xlm-roberta",
 }
 
 # The specific label whose probability becomes T.
-# For en: hate_sexuality targets LGBTQ+ hate specifically.
+# For en: "OFF" = offensive speech directed at someone — lower for reclamation
+#         (self/community-directed) than for attacks (other-directed).
+#         More context-sensitive than hate_sexuality which fires on slur alone.
 # For es/it: binary hate/toxic — take the positive (hateful) class probability.
 HATE_TARGET_LABEL = {
-    "en": "hate_sexuality",
+    "en": "offensive",
     "es": "HATE",
     "it": "toxic",
 }
