@@ -72,7 +72,7 @@ def _load() -> None:
         revision=cfg.MODEL_REVISION,
         quantization_config=quant_config,
         device_map=device_map,
-        torch_dtype=getattr(torch, cfg.MODEL_DTYPE),
+        dtype=getattr(torch, cfg.MODEL_DTYPE),
     )
     _model.eval()
     log.info("Base model ready")
@@ -174,9 +174,15 @@ def generate(system: str, user: str, slur: str) -> str:
     # Decode only the newly generated tokens
     new_ids = output_ids[0][in_len:]
     raw     = _tokenizer.decode(new_ids, skip_special_tokens=True)
-    log.debug(f"Raw output: {raw[:200]!r}")
 
-    return _clean_output(raw, slur)
+    # RAW OUTPUT DUMP — log before any cleaning to diagnose empty output rate
+    log.debug(f"RAW OUTPUT [{len(raw)} chars]: {raw[:400]!r}")
+
+    result = _clean_output(raw, slur)
+    if not result:
+        log.warning(f"CLEAN GATE REJECTED — slur_present={slur.lower() in raw.lower()} "
+                    f"len={len(raw.strip())} preview={raw[:120]!r}")
+    return result
 
 
 # ── Public API ────────────────────────────────────────────────────────────────
