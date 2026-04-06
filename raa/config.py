@@ -173,11 +173,22 @@ USE_HATE_MODEL: dict[str, bool] = {
     "it": True,
 }
 
-# ── I_rec parameters ──────────────────────────────────────────────────────────
+# ── I_rec / MSEC parameters ───────────────────────────────────────────────────
 
-IREC_THRESHOLD       = 0.10     # Label-1 acceptance floor (multiplicative)
+IREC_THRESHOLD       = 0.10     # calibrated on model-based S/T for English
+                                # (rule-based test harness used 0.25 —
+                                # that assumed higher P values than models produce)
 MAX_ATTEMPTS         = 3        # generation attempts before discarding
 SIMILARITY_THRESHOLD = 0.7      # Jaccard ceiling for counterpart copy detection
+
+# Mask token for MSEC (Masked Sentiment-Empowerment Composite).
+# Replaces the slur before sentiment/hate inference to remove lexical priors.
+# ABLATION REQUIRED before thesis submission — test all four values and report:
+#   "[COMMUNITY TERM]"  — current choice, academic/positive prior (may inflate S)
+#   "[WORD]"            — neutral, no semantic prior
+#   " "                 — blank space, preserves grammar minimally
+#   "[MASK]"            — RoBERTa special token, may trigger fill-mask behaviour
+MSEC_MASK_TOKEN = "[COMMUNITY TERM]"
 
 # ── Pipeline behaviour ────────────────────────────────────────────────────────
 
