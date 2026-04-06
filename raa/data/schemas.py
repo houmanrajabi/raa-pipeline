@@ -96,7 +96,8 @@ class GeneratedExample:
     """A single generated example with full pipeline metadata."""
     text:             str
     stance:           StanceConfig
-    irec:             IrecBreakdown | None   = None
+    irec:             IrecBreakdown | None   = None  # original I_rec (Ghavidel-Rajabi replication)
+    msec:             IrecBreakdown | None   = None  # MSEC (masked, primary gate)
     instruct_verdict: InstructVerdict | None = None
     accepted:         bool                   = False
     attempts:         int                    = 1
