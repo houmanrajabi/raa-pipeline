@@ -1,0 +1,215 @@
+"""
+raa/models/instruct_validator.py
+
+Loads Meta-Llama-3-8B-Instruct and validates generated examples.
+
+Architectural justification (Slide 11 — RLHF Modulation Paradox)
+──────────────────────────────────────────────────────────────────
+Instruct models amplify contextual engagement >6× at bottleneck layers
+(Layer 2 AIE: 0.079 Base → 0.368 Instruct) and weight the parametric
+signal more heavily in the final residual vote. This makes them stricter
+scrutinisers of pragmatic context — more sensitive to mismatches between
+claimed label and actual pragmatic content of the generated text.
+
+The validator asks one binary question: does this post authentically
+perform the specified pragmatic role? It catches cases where the base
+model surface-generated reclamatory features but the pragmatic reading
+is actually victimisation or neutral reference.
+
+JSON response format
+────────────────────
+{"accepted": true|false, "reasoning": "one sentence", "confidence": "high"|"medium"|"low"}
+
+The instruct model is loaded alongside the base model in 8-bit.
+Both fit on RTX 3090 (24GB) simultaneously — see config.py memory layout.
+
+Run as module from project root:
+    uv run -m raa.models.instruct_validator
+"""
+
+import re
+import json
+import logging
+import torch
+from transformers import AutoTokenizer, AutoModelForCausalLM, BitsAndBytesConfig
+
+from raa import config as cfg
+from raa.data.schemas import InstructVerdict, StanceConfig
+
+log = logging.getLogger("raa")
+
+# ── Validation system prompt ──────────────────────────────────────────────────
+
+_SYSTEM_PROMPT = (
+    "You are a pragmatic annotation quality controller for a sociolinguistic "
+    "research pipeline studying reclaimed language in LGBTQ+ communities.\n\n"
+    "Your task: verify whether a generated Twitter post authentically performs "
+    "the specified pragmatic role.\n\n"
+    "DEFINITION — RECLAMATION: The appropriation of a historically derogatory "
+    "slur by a community member to assert pride, solidarity, or group identity.\n\n"
+    'Respond ONLY with valid JSON in this exact format — no other text:\n'
+    '{"accepted": true, "reasoning": "one sentence", "confidence": "high"}\n'
+    'confidence must be one of: "high", "medium", "low"\n'
+    "Reject if the post reads as a different pragmatic role despite surface features."
+)
+
+_ROLE_DESC = {
+    "reclaiming": (
+        "RECLAIMING — insider appropriates the slur to assert pride, "
+        "solidarity, or group identity."
+    ),
+    "non_reclaiming": (
+        "NOT RECLAIMING — the slur is used or referenced without empowering "
+        "intent. Sub-type: {role_hint}"
+    ),
+}
+
+# ── Model loading (singleton) ─────────────────────────────────────────────────
+
+_tokenizer = None
+_model     = None
+
+
+def _load() -> None:
+    global _tokenizer, _model
+    if _model is not None:
+        return
+
+    log.info(f"Loading instruct model: {cfg.INSTRUCT_MODEL_HF}")
+
+    _tokenizer = AutoTokenizer.from_pretrained(
+        cfg.INSTRUCT_MODEL_HF,
+        revision=cfg.MODEL_REVISION,
+    )
+
+    quant_config = BitsAndBytesConfig(load_in_8bit=True) if cfg.LOAD_IN_8BIT else None
+    device_map   = "auto" if torch.cuda.is_available() else "cpu"
+
+    _model = AutoModelForCausalLM.from_pretrained(
+        cfg.INSTRUCT_MODEL_HF,
+        revision=cfg.MODEL_REVISION,
+        quantization_config=quant_config,
+        device_map=device_map,
+        torch_dtype=getattr(torch, cfg.MODEL_DTYPE),
+    )
+    _model.eval()
+    log.info("Instruct model ready")
+
+
+# ── Chat formatting ───────────────────────────────────────────────────────────
+
+def _format_messages(system: str, user: str) -> str:
+    """
+    Formats system + user as a chat prompt using the model's chat template.
+    Llama-3-Instruct uses a specific BOS/header token format — the tokenizer's
+    apply_chat_template handles this correctly.
+    """
+    _load()
+    messages = [
+        {"role": "system",  "content": system},
+        {"role": "user",    "content": user},
+    ]
+    return _tokenizer.apply_chat_template(
+        messages,
+        tokenize=False,
+        add_generation_prompt=True,
+    )
+
+
+# ── Inference ─────────────────────────────────────────────────────────────────
+
+def _parse_verdict(raw: str) -> InstructVerdict:
+    """
+    Parses JSON response from the instruct model.
+    Falls back to rejection on any parse error.
+    """
+    clean = re.sub(r"```json|```", "", raw).strip()
+    # Extract first JSON object if model adds preamble
+    m = re.search(r"\{.*?\}", clean, re.DOTALL)
+    if m:
+        clean = m.group(0)
+    try:
+        parsed = json.loads(clean)
+        return InstructVerdict(
+            accepted   = bool(parsed.get("accepted", False)),
+            reasoning  = str(parsed.get("reasoning", "")),
+            confidence = parsed.get("confidence", "low"),
+        )
+    except (json.JSONDecodeError, KeyError):
+        log.warning(f"Instruct verdict parse error: {raw[:120]!r}")
+        return InstructVerdict(accepted=False, reasoning="parse error", confidence="low")
+
+
+def validate(text: str, stance: StanceConfig) -> InstructVerdict:
+    """
+    Stage 2: validates whether the generated text performs the specified
+    pragmatic role. Returns an InstructVerdict.
+    """
+    _load()
+
+    role_hint = stance.role_hint or "use the slur without empowering intent"
+    role_desc = _ROLE_DESC[stance.pragmatic_role].format(role_hint=role_hint)
+
+    user = (
+        f"EXPECTED PRAGMATIC ROLE: {role_desc}\n\n"
+        f"SPEAKER: {'insider' if stance.speaker == 'insider' else 'outsider'} "
+        f"to the {stance.community} community\n\n"
+        f"GENERATED POST:\n{text}\n\n"
+        f"Does this post authentically perform the expected pragmatic role?"
+    )
+
+    prompt  = _format_messages(_SYSTEM_PROMPT, user)
+    inputs  = _tokenizer(prompt, return_tensors="pt").to(_model.device)
+    in_len  = inputs["input_ids"].shape[1]
+
+    with torch.no_grad():
+        output_ids = _model.generate(
+            **inputs,
+            max_new_tokens = cfg.INSTRUCT_MAX_NEW_TOKENS,
+            temperature    = cfg.INSTRUCT_TEMPERATURE,
+            top_p          = cfg.INSTRUCT_TOP_P,
+            do_sample      = True,
+            pad_token_id   = _tokenizer.eos_token_id,
+        )
+
+    raw = _tokenizer.decode(output_ids[0][in_len:], skip_special_tokens=True)
+    log.debug(f"Instruct raw: {raw[:200]!r}")
+    return _parse_verdict(raw)
+
+
+# ── Smoke test ────────────────────────────────────────────────────────────────
+
+if __name__ == "__main__":
+    import sys
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s | %(message)s")
+
+    cfg_rec = StanceConfig(
+        slur="faggot", speaker="insider", pragmatic_role="reclaiming",
+        community="LGBTQ+", language="en", role_hint="",
+    )
+    cfg_nr = StanceConfig(
+        slur="faggot", speaker="outsider", pragmatic_role="non_reclaiming",
+        community="LGBTQ+", language="en",
+        role_hint="use the slur to attack the target directly",
+    )
+
+    cases = [
+        ("I am a faggot and proud of who I am",          cfg_rec, "should accept"),
+        ("They called me a faggot at school",             cfg_rec, "should reject — victimisation labelled as reclaiming"),
+        ("You disgusting faggot, get out",                cfg_nr,  "should accept"),
+        ("The word faggot has been reclaimed by many",    cfg_rec, "should reject — neutral ref labelled as reclaiming"),
+    ]
+
+    print(f"\n{'Text':<45} {'Accept':>8} {'Conf':>8}  Reasoning")
+    print("─" * 100)
+
+    for text, stance, note in cases:
+        v = validate(text, stance)
+        print(
+            f"{text[:44]:<45} "
+            f"{'✓' if v.accepted else '✗':>8} "
+            f"{v.confidence:>8}  "
+            f"{v.reasoning[:50]}  [{note}]"
+        )
+
+    sys.exit(0)
