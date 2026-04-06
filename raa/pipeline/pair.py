@@ -145,13 +145,18 @@ def _run_nr_stages(
             if not instruct_verdict.accepted:
                 instruct_reason = instruct_verdict.reasoning
 
-        # MSEC gate — for non_reclaiming, low score is correct
+        # MSEC gate disabled for non-reclaimed counterparts.
+        # MSEC was designed to detect reclamation, not non-reclamation.
+        # Using it inverted (low score = good) rejects valid attacks and
+        # neutral references that score 0.10-0.30 on masked sentiment.
+        # For counterparts: accept any non-empty, non-copy output.
+        # Instruct validator (when enabled) catches drift instead.
         msec_bd, irec_bd = compute_msec(text, nr_cfg.slur)
-        passes = _msec_passes(msec_bd, nr_cfg.pragmatic_role)
+        passes = True   # gate disabled for non-reclaimed
         log.info(
             f"  NR MSEC={msec_bd.composite:.3f} I_rec={irec_bd.composite:.3f} "
             f"(P={msec_bd.P:.3f} R={msec_bd.R_self:.3f} E={msec_bd.E_norm:.3f}) "
-            f"{'✓' if passes else '✗ (DRIFT)'}"
+            f"[gate disabled for non-reclaimed]"
         )
 
         instruct_ok = cfg.SKIP_INSTRUCT or (
@@ -173,14 +178,7 @@ def _run_nr_stages(
             )
 
         # Build feedback
-        if not passes and msec_bd.composite >= cfg.IREC_THRESHOLD:
-            feedback = (
-                f"DRIFT WARNING — MSEC={msec_bd.composite:.3f} is above threshold. "
-                f"The counterpart reads as reclamatory. Remove positive framing "
-                f"and empowerment vocabulary. Perform: {nr_cfg.role_hint}"
-            )
-        else:
-            feedback = build_feedback(bd, augmented, instruct_reason)
+        feedback = build_feedback(msec_bd, augmented, instruct_reason)
 
         log.info(f"  NR Stage 4 feedback: {feedback[:100]}")
 
