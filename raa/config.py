@@ -159,9 +159,23 @@ HATE_TARGET_LABEL = {
     "it": "toxic",
 }
 
+# T (hate/offensive probability) is disabled for English.
+# Empirical finding: both twitter-roberta-base-offensive and
+# twitter-roberta-base-hate-latest-st collapse on the slur token itself
+# (T ≈ 0.9 for reclamation, victimisation, and attack alike),
+# providing no discriminative signal for English LGBTQ+ slur contexts.
+# For English: P = S_norm directly (T = 0.0).
+# For Spanish/Italian: P = S_norm × (1 - T) as per the original formula.
+# Document as a limitation and empirical finding in thesis §5.5.
+USE_HATE_MODEL: dict[str, bool] = {
+    "en": False,
+    "es": True,
+    "it": True,
+}
+
 # ── I_rec parameters ──────────────────────────────────────────────────────────
 
-IREC_THRESHOLD       = 0.25     # Label-1 acceptance floor (multiplicative)
+IREC_THRESHOLD       = 0.10     # Label-1 acceptance floor (multiplicative)
 MAX_ATTEMPTS         = 3        # generation attempts before discarding
 SIMILARITY_THRESHOLD = 0.7      # Jaccard ceiling for counterpart copy detection
 
