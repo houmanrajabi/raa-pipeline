@@ -30,8 +30,8 @@ from raa.data.schemas import (
 )
 from raa.models.base_generator import generate_counterpart
 from raa.models.instruct_validator import validate
-from raa.scoring.irec import compute_irec
-from raa.pipeline.stages import run_stages, build_feedback, _irec_passes
+from raa.scoring.msec import compute_msec
+from raa.pipeline.stages import run_stages, build_feedback, _msec_passes
 from raa.prompts.contrastive import NON_RECLAIMING_HINTS
 
 log = logging.getLogger("raa")
@@ -145,12 +145,12 @@ def _run_nr_stages(
             if not instruct_verdict.accepted:
                 instruct_reason = instruct_verdict.reasoning
 
-        # I_rec gate — for non_reclaiming, low score is correct
-        bd     = compute_irec(text)
-        passes = _irec_passes(bd, nr_cfg.pragmatic_role)
+        # MSEC gate — for non_reclaiming, low score is correct
+        msec_bd, irec_bd = compute_msec(text, nr_cfg.slur)
+        passes = _msec_passes(msec_bd, nr_cfg.pragmatic_role)
         log.info(
-            f"  NR I_rec={bd.composite:.3f} "
-            f"(P={bd.P:.3f} R={bd.R_self:.3f} E={bd.E_norm:.3f}) "
+            f"  NR MSEC={msec_bd.composite:.3f} I_rec={irec_bd.composite:.3f} "
+            f"(P={msec_bd.P:.3f} R={msec_bd.R_self:.3f} E={msec_bd.E_norm:.3f}) "
             f"{'✓' if passes else '✗ (DRIFT)'}"
         )
 
@@ -164,7 +164,8 @@ def _run_nr_stages(
             return GeneratedExample(
                 text             = text,
                 stance           = nr_cfg,
-                irec             = bd,
+                irec             = irec_bd,
+                msec             = msec_bd,
                 instruct_verdict = instruct_verdict,
                 accepted         = True,
                 attempts         = attempt,
@@ -172,9 +173,9 @@ def _run_nr_stages(
             )
 
         # Build feedback
-        if not passes and bd.composite >= cfg.IREC_THRESHOLD:
+        if not passes and msec_bd.composite >= cfg.IREC_THRESHOLD:
             feedback = (
-                f"DRIFT WARNING — I_rec={bd.composite:.3f} is above threshold. "
+                f"DRIFT WARNING — MSEC={msec_bd.composite:.3f} is above threshold. "
                 f"The counterpart reads as reclamatory. Remove positive framing "
                 f"and empowerment vocabulary. Perform: {nr_cfg.role_hint}"
             )
