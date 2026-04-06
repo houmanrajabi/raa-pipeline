@@ -28,8 +28,7 @@ from raa import config as cfg
 
 log = logging.getLogger("raa")
 
-# ── Label maps ────────────────────────────────────────────────────────────────
-
+_USE_T        = cfg.USE_HATE_MODEL[cfg.LANGUAGE]
 _TARGET_LABEL = cfg.HATE_TARGET_LABEL[cfg.LANGUAGE]
 _MODEL_NAME   = cfg.HATE_MODELS[cfg.LANGUAGE]
 
@@ -41,6 +40,8 @@ _model     = None
 
 def _load() -> None:
     global _tokenizer, _model
+    if not _USE_T:
+        return
     if _model is not None:
         return
     log.info(f"Loading hate model: {_MODEL_NAME}")
@@ -54,12 +55,18 @@ def _load() -> None:
 
 def compute_t(text: str) -> float:
     """
-    Returns T ∈ [0, 1] — probability of the hate target label.
+    Returns T ∈ [0, 1] — probability of the hate/offensive target label.
 
-    For English: T = P(hate_sexuality)
+    For English (USE_HATE_MODEL=False): always returns 0.0.
+        Empirical finding: offensive and hate models fire on the LGBTQ+ slur
+        token regardless of pragmatic context (T ≈ 0.9 for reclamation,
+        victimisation, and attack alike). P = S_norm directly for English.
     For Spanish: T = P(HATE)
     For Italian: T = P(toxic)
     """
+    if not _USE_T:
+        return 0.0
+
     _load()
 
     inputs = _tokenizer(
