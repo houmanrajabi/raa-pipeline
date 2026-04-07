@@ -118,6 +118,8 @@ _STOP_PATTERNS = [
     r"\nPost speaker",
     r"\nPost date",
     r"\nSource:",
+    r'""',
+    r'"\n',
 ]
 
 _JUNK_LINE = re.compile(
@@ -139,8 +141,8 @@ def _clean_output(raw: str, slur: str) -> str:
     4. Enforce 280-character Twitter limit
     5. Reject if slur missing or too short
     """
-    # Strip closing quote anchor
-    text = raw.strip().strip(TWEET_ANCHOR).strip()
+    # Strip closing quote anchor — may be doubled ("") due to model continuation
+    text = raw.strip().strip('"').strip()
 
     # Truncate trailing leak
     earliest = len(text)
