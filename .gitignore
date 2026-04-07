@@ -9,3 +9,11 @@ wheels/
 # Virtual environments
 .venv
 .DS_Store
+
+raw_debug.txt
+run_fixed.txt
+run_no_instruct.txt
+run_output.txt
+run_with_instruct.txt
+raa/raa.log
+raa/output/raa_pairs.jsonl
