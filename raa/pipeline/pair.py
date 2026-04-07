@@ -121,8 +121,12 @@ def _run_nr_stages(
 
         log.debug(f"  NR generated: {text[:120]!r}")
 
-        # Similarity gate — reject if too close to anchor
-        sim = _jaccard(text, anchor_text)
+        # Similarity gate — compare cleaned text to anchor (not raw output)
+        # Raw output may have different separator lengths making identical
+        # posts appear dissimilar on Jaccard
+        anchor_clean = anchor_text.strip().lower()
+        text_clean   = text.strip().lower()
+        sim = _jaccard(text_clean, anchor_clean)
         if sim > cfg.SIMILARITY_THRESHOLD:
             feedback = (
                 f"COPY DETECTED (similarity={sim:.2f}) — the counterpart is too "
