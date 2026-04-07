@@ -199,10 +199,14 @@ def generate(prompt: str, slur: str) -> str:
 
     result = _clean_output(raw, slur)
     if not result:
+        clean_preview = raw.strip().split('\n')[0][:40]
         log.warning(
             f"CLEAN GATE REJECTED — slur_present={slur.lower() in raw.lower()} "
-            f"len={len(raw.strip())} preview={raw[:120]!r}"
+            f"raw_len={len(raw.strip())} "
+            f"preview={raw[:120]!r}"
         )
+    else:
+        log.debug(f"  Generated: {result[:120]!r}")
     return result
 
 
