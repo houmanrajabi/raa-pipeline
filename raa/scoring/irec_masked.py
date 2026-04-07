@@ -31,16 +31,17 @@ The same masking is applied before T computation (hate model).
 For English, T remains 0.0 (USE_HATE_MODEL=False) — masking doesn't
 change this since the hate model is disabled for English regardless.
 
-Relationship to irec.py
-────────────────────────
-irec.py     — replicates Ghavidel-Rajabi exactly (unmasked, ground truth context)
-irec_masked — improved version for the RAA generation pipeline (no ground truth)
+R_self hard gate (irec_masked only)
+────────────────────────────────────
+Masking raises S_norm for third-party descriptions of reclamation
+("The word faggot is a reclaimed term") causing false positives —
+"reclaimed" reads as positive sentiment and hits the empowerment list.
 
-Both are kept for comparison. The thesis reports both score distributions
-and argues that irec_masked is more appropriate when:
-    1. No human-labelled ground truth exists to validate examples
-    2. The generation pipeline introduces the same slur into every example
-    3. S_norm suppression is empirically confirmed (as shown above)
+Fix: if R_self == 0.0, composite_masked = 0.0 regardless of P and E_norm.
+Theoretical grounding: reclamation is a first-person performative act
+(Ghavidel-Rajabi §4.2.2). A text with no first-person markers cannot
+be performing reclamation — it can only describe it.
+The unmasked irec.py does NOT apply this gate — kept as exact replication.
 
 Run as module from project root:
     uv run -m raa.scoring.irec_masked
@@ -126,7 +127,19 @@ def compute_irec_masked(text: str, slur: str) -> tuple[IrecBreakdown, IrecBreakd
     s_norm_masked = compute_s_norm(masked_text)
     t_masked      = compute_t(masked_text)
     p_masked      = s_norm_masked * (1.0 - t_masked)
-    composite_masked = (p_masked * (1.0 + r_self) * (1.0 + e_norm)) / 4.0
+
+    # R_self hard gate — reclamation is definitionally a first-person
+    # performative act. A text with zero first-person markers cannot be
+    # performing reclamation; it can only be describing it (e.g. neutral
+    # reference: "The word faggot is a reclaimed term since the 1990s").
+    # Without this gate, masking raises S_norm for third-party descriptions
+    # ("reclaimed term" reads as positive) causing false positives.
+    # Grounding: Ghavidel-Rajabi §4.2.2 — self-reference is a necessary
+    # (not sufficient) condition for reclamatory intent detection.
+    composite_masked = (
+        (p_masked * (1.0 + r_self) * (1.0 + e_norm)) / 4.0
+        if r_self > 0.0 else 0.0
+    )
 
     masked_bd = IrecBreakdown(
         S_norm    = round(s_norm_masked,    4),

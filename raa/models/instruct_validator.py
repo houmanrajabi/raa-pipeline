@@ -90,7 +90,7 @@ def _load() -> None:
         revision=cfg.MODEL_REVISION,
         quantization_config=quant_config,
         device_map=device_map,
-        torch_dtype=getattr(torch, cfg.MODEL_DTYPE),
+        dtype=getattr(torch, cfg.MODEL_DTYPE),
     )
     _model.eval()
     log.info("Instruct model ready")

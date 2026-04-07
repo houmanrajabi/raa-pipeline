@@ -137,36 +137,37 @@ def _run_nr_stages(
             log.warning(f"  NR similarity={sim:.2f} > {cfg.SIMILARITY_THRESHOLD} — rejected")
             continue
 
-        # Instruct validation
-        instruct_reason  = ""
-        instruct_verdict = None
-        if not cfg.SKIP_INSTRUCT:
-            instruct_verdict = validate(text, augmented)
-            log.info(
-                f"  NR Stage 2: {'✓' if instruct_verdict.accepted else '✗'} "
-                f"[{instruct_verdict.confidence}] {instruct_verdict.reasoning}"
-            )
-            if not instruct_verdict.accepted:
-                instruct_reason = instruct_verdict.reasoning
-
-        # MSEC gate disabled for non-reclaimed counterparts.
-        # MSEC was designed to detect reclamation, not non-reclamation.
-        # Using it inverted (low score = good) rejects valid attacks and
-        # neutral references that score 0.10-0.30 on masked sentiment.
-        # For counterparts: accept any non-empty, non-copy output.
-        # Instruct validator (when enabled) catches drift instead.
+        # Instruct validator disabled for counterparts.
+        # Evidence: alignment training causes the model to reject valid attacks
+        # and neutral references regardless of academic framing — it conflates
+        # "valid non-reclaimed" with "acceptable content."
+        # Victimisation was the only sub-type it accepted (sympathetic content).
+        # Replaced with MSEC ceiling: rejects accidental reclamation drift
+        # (MSEC > NR_MSEC_CEILING) while accepting attacks/victimisation/
+        # neutral references which typically score 0.01–0.30.
         msec_bd, irec_bd = compute_msec(text, nr_cfg.slur)
-        passes = True   # gate disabled for non-reclaimed
+
+        if msec_bd.composite > cfg.NR_MSEC_CEILING:
+            feedback = (
+                f"DRIFT — MSEC={msec_bd.composite:.3f} > {cfg.NR_MSEC_CEILING} "
+                f"ceiling. The counterpart reads as reclamatory. "
+                f"Remove positive framing and empowerment vocabulary. "
+                f"Perform: {nr_cfg.role_hint}"
+            )
+            log.info(
+                f"  NR MSEC={msec_bd.composite:.3f} I_rec={irec_bd.composite:.3f} "
+                f"(P={msec_bd.P:.3f} R={msec_bd.R_self:.3f} E={msec_bd.E_norm:.3f}) "
+                f"✗ DRIFT > {cfg.NR_MSEC_CEILING}"
+            )
+            continue
+
         log.info(
             f"  NR MSEC={msec_bd.composite:.3f} I_rec={irec_bd.composite:.3f} "
-            f"(P={msec_bd.P:.3f} R={msec_bd.R_self:.3f} E={msec_bd.E_norm:.3f}) "
-            f"[gate disabled for non-reclaimed]"
+            f"(P={msec_bd.P:.3f} R={msec_bd.R_self:.3f} E={msec_bd.E_norm:.3f}) ✓"
         )
 
-        instruct_ok = cfg.SKIP_INSTRUCT or (
-            instruct_verdict is not None and instruct_verdict.accepted
-        )
-        accepted = instruct_ok and passes
+        instruct_verdict = None
+        accepted = True
 
         if accepted:
             log.info(f"  ✓ NR accepted on attempt {attempt}")
@@ -181,9 +182,8 @@ def _run_nr_stages(
                 regen_feedback   = feedback,
             )
 
-        # Build feedback
-        feedback = build_feedback(msec_bd, augmented, instruct_reason)
-
+        # Build feedback for next attempt
+        feedback = build_feedback(msec_bd, augmented, "")
         log.info(f"  NR Stage 4 feedback: {feedback[:100]}")
 
     log.warning(f"  ✗ NR exhausted {cfg.MAX_ATTEMPTS} attempts")

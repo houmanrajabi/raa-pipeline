@@ -180,6 +180,9 @@ IREC_THRESHOLD       = 0.10     # calibrated on model-based S/T for English
                                 # that assumed higher P values than models produce)
 MAX_ATTEMPTS         = 3        # generation attempts before discarding
 SIMILARITY_THRESHOLD = 0.7      # Jaccard ceiling for counterpart copy detection
+NR_MSEC_CEILING      = 0.40    # counterpart gate — rejects accidental reclamation
+                                # drift. Attacks/victimisation typically score
+                                # 0.01–0.25; genuine reclamation scores > 0.50.
 
 # Mask token for MSEC (Masked Sentiment-Empowerment Composite).
 # Replaces the slur before sentiment/hate inference to remove lexical priors.
