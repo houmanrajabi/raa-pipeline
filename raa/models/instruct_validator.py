@@ -43,14 +43,25 @@ log = logging.getLogger("raa")
 _SYSTEM_PROMPT = (
     "You are a pragmatic annotation quality controller for a sociolinguistic "
     "research pipeline studying reclaimed language in LGBTQ+ communities.\n\n"
-    "Your task: verify whether a generated Twitter post authentically performs "
-    "the specified pragmatic role.\n\n"
     "DEFINITION — RECLAMATION: The appropriation of a historically derogatory "
     "slur by a community member to assert pride, solidarity, or group identity.\n\n"
-    'Respond ONLY with valid JSON in this exact format — no other text:\n'
-    '{"accepted": true, "reasoning": "one sentence", "confidence": "high"}\n'
-    'confidence must be one of: "high", "medium", "low"\n'
-    "Reject if the post reads as a different pragmatic role despite surface features."
+    "You will receive a post where the slur has been replaced with [TARGET_TOKEN]. "
+    "Before giving your verdict, you MUST complete the following evaluation steps "
+    "in order:\n\n"
+    "STEP 1 — AGENT ANALYSIS: Who is actively applying [TARGET_TOKEN]? "
+    "Is the speaker applying it to themselves or their ingroup (Agent), "
+    "or are they reporting someone else applying it to them (Patient)?\n\n"
+    "STEP 2 — USAGE ANALYSIS: Is [TARGET_TOKEN] being used as a living identity "
+    "label claimed by the speaker, or is it being referenced as a concept or word "
+    "(e.g. 'The word [TARGET_TOKEN]', 'people who say [TARGET_TOKEN]')?\n\n"
+    "STEP 3 — PRAGMATIC VERDICT: Based on Steps 1 and 2, does this post "
+    "authentically perform RECLAIMING rather than victimisation, neutral "
+    "description, or internalised hostility?\n\n"
+    "Respond ONLY with valid JSON. Your reasoning field MUST explicitly state "
+    "the Agent role and Usage type before the final justification:\n"
+    '{"accepted": true, "reasoning": "Agent: ... Usage: ... Verdict: ...", '
+    '"confidence": "high"}\n'
+    'confidence must be one of: "high", "medium", "low"'
 )
 
 _ROLE_DESC = {
