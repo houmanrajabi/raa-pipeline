@@ -50,12 +50,17 @@ MSEC replaces I_rec with three modifications:
    ABLATION REQUIRED: test [COMMUNITY TERM], [WORD], blank, [MASK].
    See config.MSEC_MASK_TOKEN.
 
-2. T = 0.0 FOR ENGLISH: hate models trained on English Twitter data
-   collapse on LGBTQ+ slur tokens (T ≈ 0.9 for all uses). T is
-   disabled for English. MSEC for English is:
-       MSEC = S_masked × (1 + R_self) × (1 + E_norm) / 4
-   This is a sentiment-empowerment composite, not a paradox score.
-   The paradox hypothesis is not testable with available English models.
+2. T COMPUTED ON MASKED TEXT: hate models collapse on the raw slur token
+   (T ≈ 0.9 for all uses regardless of context). The fix is the same as
+   for S: mask the slur before computing T. "I am a [COMMUNITY TERM] and
+   proud" should produce low T; "You disgusting [COMMUNITY TERM], get out"
+   should produce high T. This restores the Paradox Score P = S × (1-T).
+
+   Previous approach (now superseded): T was set to 0.0 for English,
+   reducing MSEC to a sentiment-empowerment composite without the paradox
+   component. This was a workaround for the slur-token collapse rather than
+   a principled fix. With masking applied to T as well, the full formula
+   can be used for English. EMPIRICAL VALIDATION REQUIRED — run smoke test.
 
 3. NO HARD GATE ON R_self: the previous irec_masked.py zeroed out
    the score when R_self = 0.0 to prevent neutral-reference false
@@ -72,11 +77,14 @@ Known limitations
   Minimum: 200 accepted + 100 rejected examples validated by community
   annotators using the FATA protocol.
 - Mask token ablation not yet conducted. [COMMUNITY TERM] may inflate
-  S_norm due to positive academic semantic prior.
+  S_norm due to positive academic semantic prior. Same risk applies to T.
+- T on masked text untested empirically — hate model may still fail to
+  distinguish reclamation from attack when the slur is absent, if the
+  surrounding context features (grammar, punctuation) are insufficient.
 - Neutral reference false positives remain possible when E_norm is high
   and R_self > 0 (e.g. "I think the word faggot is a reclaimed term").
-- MSEC is not comparable across languages: English uses S_masked only
-  (T=0), Spanish/Italian use S_masked × (1-T_masked). Report separately.
+- MSEC is now consistent across languages: all use S_masked × (1-T_masked)
+  × (1 + R_self) × (1 + E_norm) / 4. Report scores per language separately.
 
 Both MSEC and I_rec are computed for every generated example and stored
 in the output JSONL. The thesis reports both distributions.
@@ -209,7 +217,7 @@ if __name__ == "__main__":
 
     hdr = (
         f"{'Text':<50} "
-        f"{'S(raw)':>7} {'S(msk)':>7} "
+        f"{'S(raw)':>7} {'S(msk)':>7} {'T(msk)':>7} "
         f"{'R':>5} {'E':>5} "
         f"{'I_rec':>7} {'MSEC':>7}  Expected"
     )
@@ -222,7 +230,7 @@ if __name__ == "__main__":
         fm = "✓" if msec_bd.composite >= cfg.IREC_THRESHOLD else "✗"
         print(
             f"{text[:49]:<50} "
-            f"{irec_bd.S_norm:>7.3f} {msec_bd.S_norm:>7.3f} "
+            f"{irec_bd.S_norm:>7.3f} {msec_bd.S_norm:>7.3f} {msec_bd.T:>7.3f} "
             f"{irec_bd.R_self:>5.2f} {irec_bd.E_norm:>5.2f} "
             f"{irec_bd.composite:>6.3f}{fi} "
             f"{msec_bd.composite:>6.3f}{fm}  "
