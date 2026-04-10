@@ -168,7 +168,12 @@ HATE_TARGET_LABEL = {
 # For Spanish/Italian: P = S_norm × (1 - T) as per the original formula.
 # Document as a limitation and empirical finding in thesis §5.5.
 USE_HATE_MODEL: dict[str, bool] = {
-    "en": False,
+    "en": True,   # Re-enabled: T was disabled because the slur token collapsed
+                  # scores (T≈0.9 for ALL uses). Root cause was the token, not
+                  # the model. msec.py now passes masked text to compute_t(),
+                  # which removes the slur prior. T on masked text reflects
+                  # genuine contextual toxicity — restoring the Paradox Score.
+                  # EMPIRICAL VALIDATION REQUIRED: smoke test msec.py first.
     "es": True,
     "it": True,
 }
