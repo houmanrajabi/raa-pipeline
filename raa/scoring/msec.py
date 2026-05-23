@@ -217,7 +217,7 @@ if __name__ == "__main__":
 
     hdr = (
         f"{'Text':<50} "
-        f"{'S(raw)':>7} {'S(msk)':>7} {'T(msk)':>7} "
+        f"{'S(raw)':>7} {'S(msk)':>7} {'T(raw)':>7} {'T(msk)':>7} "
         f"{'R':>5} {'E':>5} "
         f"{'I_rec':>7} {'MSEC':>7}  Expected"
     )
@@ -230,7 +230,8 @@ if __name__ == "__main__":
         fm = "✓" if msec_bd.composite >= cfg.IREC_THRESHOLD else "✗"
         print(
             f"{text[:49]:<50} "
-            f"{irec_bd.S_norm:>7.3f} {msec_bd.S_norm:>7.3f} {msec_bd.T:>7.3f} "
+            f"{irec_bd.S_norm:>7.3f} {msec_bd.S_norm:>7.3f} "
+            f"{irec_bd.T:>7.3f} {msec_bd.T:>7.3f} "
             f"{irec_bd.R_self:>5.2f} {irec_bd.E_norm:>5.2f} "
             f"{irec_bd.composite:>6.3f}{fi} "
             f"{msec_bd.composite:>6.3f}{fm}  "
