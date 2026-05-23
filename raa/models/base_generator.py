@@ -224,6 +224,25 @@ def generate_counterpart(nr_cfg: StanceConfig, anchor_text: str) -> str:
     return generate(prompt, nr_cfg.slur)
 
 
+def unload() -> None:
+    """Release base model from VRAM. Used in sequential loading mode."""
+    global _tokenizer, _model, _stopping
+    if _model is not None:
+        del _model
+        _model     = None
+        _tokenizer = None
+        _stopping  = None
+        import gc
+        torch.cuda.empty_cache()
+        gc.collect()
+        log.info("Base model unloaded")
+
+
+def reload() -> None:
+    """Reload base model. No-op if already loaded. Used in sequential loading mode."""
+    _load()
+
+
 # ── Smoke test ────────────────────────────────────────────────────────────────
 
 if __name__ == "__main__":
