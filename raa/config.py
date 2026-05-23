@@ -105,13 +105,16 @@ INSTRUCT_MODEL_HF = "meta-llama/Meta-Llama-3-8B-Instruct"
 MODEL_REVISION    = None        # pin before paper submission
 MODEL_DTYPE       = "bfloat16"
 LOAD_IN_8BIT      = True        # requires: pip install bitsandbytes
+SEQUENTIAL_LOADING  = True   # unload base before loading instruct
 
-BASE_MAX_NEW_TOKENS     = 200
-BASE_TEMPERATURE        = 0.85
+BASE_MAX_NEW_TOKENS     = 80    # tweets ≤280 chars ≈50-70 tokens; hardware
+                                 # stopping halts at newline — 200 was 3-4× over
+BASE_TEMPERATURE        = 0.85  # empirically validated for register diversity
 BASE_TOP_P              = 0.9
 
-INSTRUCT_MAX_NEW_TOKENS = 300
-INSTRUCT_TEMPERATURE    = 0.3
+INSTRUCT_MAX_NEW_TOKENS = 200   # JSON verdict+reasoning ≈100-150 tokens
+INSTRUCT_TEMPERATURE    = 0.45  # raised from 0.30 — allows CoT to explore context
+                                 # before committing; still stable for JSON output
 INSTRUCT_TOP_P          = 0.9
 
 # ── Sentiment models (S) ──────────────────────────────────────────────────────
@@ -192,11 +195,15 @@ NR_MSEC_CEILING      = 0.40    # counterpart gate — rejects accidental reclama
 # Mask token for MSEC (Masked Sentiment-Empowerment Composite).
 # Replaces the slur before sentiment/hate inference to remove lexical priors.
 # ABLATION REQUIRED before thesis submission — test all four values and report:
-#   "[COMMUNITY TERM]"  — current choice, academic/positive prior (may inflate S)
-#   "[WORD]"            — neutral, no semantic prior
+#   "[TERM]"            — current choice: neutral, no empowerment keywords,
+#                         no sentiment prior. "[COMMUNITY TERM]" contained
+#                         "community" which is in the E_norm keyword list —
+#                         every masked post gained artificial E_norm inflation.
+#   "[COMMUNITY TERM]"  — previous choice; abandoned: "community" keyword inflates E_norm
+#   "[WORD]"            — neutral alternative
 #   " "                 — blank space, preserves grammar minimally
 #   "[MASK]"            — RoBERTa special token, may trigger fill-mask behaviour
-MSEC_MASK_TOKEN = "[COMMUNITY TERM]"
+MSEC_MASK_TOKEN = "[TERM]"
 
 # ── Pipeline behaviour ────────────────────────────────────────────────────────
 
