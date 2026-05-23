@@ -106,6 +106,15 @@ def _load() -> None:
     _model.eval()
     log.info("Instruct model ready")
 
+def unload():
+    global _model, _tokenizer
+    if _model is not None:
+        del _model
+        _model = None
+        import torch, gc
+        torch.cuda.empty_cache()
+        gc.collect()
+
 
 # ── Chat formatting ───────────────────────────────────────────────────────────
 
