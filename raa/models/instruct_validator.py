@@ -106,15 +106,6 @@ def _load() -> None:
     _model.eval()
     log.info("Instruct model ready")
 
-def unload():
-    global _model, _tokenizer
-    if _model is not None:
-        del _model
-        _model = None
-        import torch, gc
-        torch.cuda.empty_cache()
-        gc.collect()
-
 
 # ── Chat formatting ───────────────────────────────────────────────────────────
 
@@ -223,6 +214,20 @@ def validate(text: str, stance: StanceConfig) -> InstructVerdict:
     raw = _tokenizer.decode(output_ids[0][in_len:], skip_special_tokens=True)
     log.debug(f"Instruct raw: {raw[:200]!r}")
     return _parse_verdict(raw)
+
+
+def unload() -> None:
+    """Release instruct model from VRAM. Used in sequential loading mode."""
+    global _tokenizer, _model
+    if _model is not None:
+        del _model
+        _model     = None
+        _tokenizer = None
+        import gc
+        import torch
+        torch.cuda.empty_cache()
+        gc.collect()
+        log.info("Instruct model unloaded")
 
 
 # ── Smoke test ────────────────────────────────────────────────────────────────
