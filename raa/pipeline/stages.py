@@ -1,30 +1,13 @@
 """
 raa/pipeline/stages.py
 
-Stages 1–4 of the RAA pipeline for a single StanceConfig.
-
-Stage 1  generate_candidate()   Base model generates a candidate post
-Stage 2  validate()             Instruct model checks pragmatic authenticity
-Stage 3  compute_msec()         MSEC gate — primary accept/reject criterion
-Stage 4  build_feedback()       Targeted regeneration hints from MSEC breakdown
-
-Gate logic
-──────────
-MSEC (Masked Sentiment-Empowerment Composite) is the primary gate.
-I_rec (original Ghavidel-Rajabi formula, unmasked) is computed in parallel
-and stored in every GeneratedExample for post-hoc comparison and thesis
-reporting. The two distributions are compared in the thesis to demonstrate
-the effect of slur-token suppression.
-
-Known limitation: both gates are calibrated on five manually constructed
-test cases. FATA community annotator validation is required before any
-accepted examples enter the training pipeline (minimum 200 accepted +
-100 rejected examples sampled from generated output).
+Stages 1-4 for one StanceConfig (reclaimed side only).
+Counterpart generation is handled in pair.py.
 """
 
 import logging
 from raa import config as cfg
-from raa.data.schemas import GeneratedExample, IrecBreakdown, StanceConfig, LABEL_1_ROLES
+from raa.data.schemas import StanceConfig, GeneratedExample
 from raa.models.base_generator import generate_candidate
 from raa.models.instruct_validator import validate
 from raa.scoring.msec import compute_msec
@@ -32,83 +15,70 @@ from raa.scoring.msec import compute_msec
 log = logging.getLogger("raa")
 
 
-# ── Stage 3: MSEC gate ────────────────────────────────────────────────────────
-
-def _msec_passes(bd: IrecBreakdown, role: str) -> bool:
-    """
-    Label-1 (reclaiming)    : MSEC composite >= IREC_THRESHOLD
-    Label-0 (non_reclaiming): MSEC composite <  IREC_THRESHOLD
-                              (high score = drift into reclamation territory)
-    """
-    if role in LABEL_1_ROLES:
-        return bd.composite >= cfg.IREC_THRESHOLD
-    return bd.composite < cfg.IREC_THRESHOLD
+def _msec_passes(msec_bd, role: str) -> bool:
+    return msec_bd.composite >= cfg.IREC_THRESHOLD
 
 
-# ── Stage 4: regeneration feedback ───────────────────────────────────────────
-
-def build_feedback(
-    msec_bd:         IrecBreakdown,
-    stance:          StanceConfig,
-    instruct_reason: str = "",
-) -> str:
-    """
-    Translates low MSEC components and Instruct rejection into targeted
-    natural-language hints for the next generation attempt.
-    Uses MSEC breakdown (masked S, genuine contextual signal) for diagnostics.
-    """
-    hints = []
-
-    if stance.pragmatic_role in LABEL_1_ROLES:
-        if msec_bd.P < 0.1:
-            hints.append(
-                f"SENTIMENT DEFICIT — the context around {stance.slur!r} reads "
-                f"as negative or neutral. Surround the slur with clearly positive "
-                f"language: pride, affirmation, solidarity, joy."
-            )
-        if msec_bd.R_self < 0.2:
-            hints.append(
-                "SELF-REFERENCE DEFICIT — reclamation is typically a first-person "
-                "or second-person address. Include pronouns (I, me, my, we, us, "
-                "our, you) to perform identity ownership rather than third-person "
-                "description. Note: second-person reclamation ('You [slur]s are "
-                "icons') is also valid."
-            )
-        if msec_bd.E_norm < 0.1:
-            hints.append(
-                "EMPOWERMENT DEFICIT — include at least one community-affirmative "
-                "term (pride, lgbt, queer, community, proud, etc.)."
-            )
+def build_feedback(msec_bd, stance: StanceConfig, instruct_reason: str = "") -> str:
+    lines = []
+    idx   = 1
 
     if instruct_reason:
-        hints.append(
-            f"PRAGMATIC ROLE MISMATCH — validator rejected: {instruct_reason}. "
-            f"The post must clearly perform "
-            f"{'RECLAIMING' if stance.pragmatic_role in LABEL_1_ROLES else 'NON-RECLAIMING'}."
+        lines.append(
+            f"[{idx}] PRAGMATIC ROLE MISMATCH — validator rejected: {instruct_reason}."
+            f" The post must clearly perform RECLAIMING."
         )
+        idx += 1
 
-    if not hints:
-        hints.append(
-            "GENERAL — ensure the pragmatic role is unmistakable and the post "
-            "reads as a realistic Twitter post (≤280 chars, informal register)."
+    if msec_bd.P < 0.15:
+        lines.append(
+            f"[{idx}] SENTIMENT DEFICIT — the context around {stance.slur!r} reads as "
+            f"negative or neutral. Surround the slur with clearly positive language: "
+            f"pride, affirmation, solidarity, joy."
         )
+        idx += 1
 
-    return "\n".join(f"[{i+1}] {h}" for i, h in enumerate(hints))
+    if msec_bd.R_self < 0.2:
+        lines.append(
+            f"[{idx}] SELF-REFERENCE DEFICIT — reclamation is typically a first-person "
+            f"or second-person address. Include pronouns (I, me, my, we, us, our, you) "
+            f"to perform identity ownership rather than third-person description. "
+            f"Note: second-person reclamation ('You [slur]s are icons') is also valid."
+        )
+        idx += 1
 
+    if msec_bd.E_norm < 0.1:
+        lines.append(
+            f"[{idx}] EMPOWERMENT DEFICIT — include at least one community-affirmative "
+            f"term (pride, lgbt, queer, community, proud, etc.)."
+        )
+        idx += 1
 
-# ── Main stage runner ─────────────────────────────────────────────────────────
+    return "\n".join(lines) if lines else "General quality improvement needed."
+
 
 def run_stages(stance: StanceConfig) -> GeneratedExample | None:
     """
-    Runs Stages 1–4 for one StanceConfig.
+    Runs Stages 1-4 for one StanceConfig.
 
     Returns an accepted GeneratedExample or None if all attempts exhausted.
     Both MSEC and I_rec breakdowns are stored in the returned example.
+
+    Sequential loading (SEQUENTIAL_LOADING=True):
+        Each iteration: [reload base] -> Stage 1 -> [unload base] -> Stage 2
+        -> Stage 3 -> Stage 4. Base model is only resident during generation,
+        freeing VRAM for the instruct model during validation.
     """
     feedback = ""
 
     for attempt in range(1, cfg.MAX_ATTEMPTS + 1):
         log.info(f"  Attempt {attempt}/{cfg.MAX_ATTEMPTS} — {stance.pragmatic_role}")
+
+        # Reload base model at top of loop (sequential mode only).
+        # Base model is needed only for Stage 1 — reload here, unload after.
+        if cfg.SEQUENTIAL_LOADING:
+            from raa.models.base_generator import reload as reload_base
+            reload_base()
 
         # Stage 1: generate — inject feedback into role_hint for retry attempts
         augmented = StanceConfig(
@@ -121,6 +91,12 @@ def run_stages(stance: StanceConfig) -> GeneratedExample | None:
                              if feedback else stance.role_hint,
         )
         text = generate_candidate(augmented)
+
+        # Unload base model immediately after generation (sequential mode only).
+        # Frees ~16GB VRAM before loading instruct model for Stage 2.
+        if cfg.SEQUENTIAL_LOADING:
+            from raa.models.base_generator import unload as unload_base
+            unload_base()
 
         if not text:
             log.warning("  Stage 1: empty output — regenerating")
@@ -144,7 +120,15 @@ def run_stages(stance: StanceConfig) -> GeneratedExample | None:
             if not instruct_verdict.accepted:
                 instruct_reason = instruct_verdict.reasoning
 
-        # Stage 3: MSEC gate (primary) + I_rec (recorded for comparison)
+        # Unload instruct model after validation (sequential mode only).
+        # Without this, next iteration reloads base while instruct stays resident:
+        # base(16GB) + instruct(16GB) = 32GB → OOM on 24GB GPU.
+        if cfg.SEQUENTIAL_LOADING and not cfg.SKIP_INSTRUCT:
+            from raa.models.instruct_validator import unload as unload_instruct
+            unload_instruct()
+
+        # Stage 3: MSEC gate (primary) + I_rec (recorded for comparison).
+        # Scoring models are CPU-resident — no VRAM competition with instruct.
         msec_bd, irec_bd = compute_msec(text, stance.slur)
         passes = _msec_passes(msec_bd, stance.pragmatic_role)
 
