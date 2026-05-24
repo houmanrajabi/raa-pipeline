@@ -40,6 +40,9 @@ warnings.filterwarnings(
     category=UserWarning,
 )
 
+import logging
+logging.getLogger("transformers.generation.utils").setLevel(logging.ERROR)
+
 from transformers import AutoTokenizer, AutoModelForCausalLM, BitsAndBytesConfig
 
 from raa import config as cfg
