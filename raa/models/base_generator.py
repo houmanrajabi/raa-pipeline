@@ -120,6 +120,12 @@ _STOP_PATTERNS = [
     r"\nSource:",
     r'""',
     r'"\n',
+    # Inline citation leakage — corpus metadata surviving cleaning
+    r"\([A-Z][a-z]+ et al\.,\s*\d{4}\)",   # (Author et al., 2026)
+    r"\(Twitter,\s*@",                       # (Twitter, @username
+    r"\[user:\s*@",                          # [user: @username
+    r"###\s*Corpus",                         # ### Corpus Content
+    r"\nEach example has",                   # annotation instruction leak
 ]
 
 _JUNK_LINE = re.compile(
@@ -136,10 +142,18 @@ _JUNK_LINE = re.compile(
 def _clean_output(raw: str, slur: str) -> str:
     """
     1. Strip closing quote (the document-continuation anchor)
-    2. Truncate at first template leak
+    2. Truncate at first template leak / inline citation
     3. Strip leading artifact lines
     4. Enforce 280-character Twitter limit
-    5. Reject if slur missing or too short
+    5. Validity gates:
+       a. Slur present and text ≥ 15 chars
+       b. Negation check — reject "not a [slur]" / "never a [slur]" / "don't use the term [slur]"
+          These are disavowal constructions, not reclamation. The speaker distances
+          from the slur identity rather than appropriating it.
+       c. Repetition loop check — reject if unique_words/total_words < 0.35
+          when text is > 20 words. Catches degenerate looping output that passes
+          MPEC (scores on unique vocabulary) and the instruct validator (reads the
+          first assertion only).
     """
     # Strip closing quote anchor — may be doubled ("") due to model continuation
     text = raw.strip().strip('"').strip()
@@ -162,9 +176,29 @@ def _clean_output(raw: str, slur: str) -> str:
     if len(text) > 280:
         text = text[:280].rsplit(" ", 1)[0]
 
-    # Validity gate
+    # Gate a: slur present and minimum length
     if len(text) < 15 or slur.lower() not in text.lower():
         return ""
+
+    # Gate b: negation / disavowal check
+    # "I am not a faggot", "I don't use the term faggot", "never a faggot"
+    _negation_patterns = [
+        rf"\bnot\s+a\s+{re.escape(slur)}",
+        rf"\bnever\s+a\s+{re.escape(slur)}",
+        rf"\bdon'?t\s+use\s+the\s+(?:term|word)\s+[\"']?{re.escape(slur)}",
+        rf"\brefuse\s+to\s+(?:use|say|call)\s+[\"']?{re.escape(slur)}",
+    ]
+    text_lower = text.lower()
+    for pat in _negation_patterns:
+        if re.search(pat, text_lower):
+            return ""
+
+    # Gate c: repetition loop check
+    words = text.split()
+    if len(words) > 20:
+        unique_ratio = len(set(w.lower() for w in words)) / len(words)
+        if unique_ratio < 0.35:
+            return ""
 
     return text
 
