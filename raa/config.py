@@ -116,12 +116,6 @@ BASE_MAX_NEW_TOKENS     = 80    # tweets ≤280 chars ≈50-70 tokens; hardware
                                  # stopping halts at newline — 200 was 3-4× over
 BASE_TEMPERATURE        = 0.85  # empirically validated for register diversity
 BASE_TOP_P              = 0.9
-BASE_REPETITION_PENALTY = 1.3   # token-level: penalises previously seen tokens
-                                 # 1.2 insufficient for base model loops; 1.3
-                                 # suppresses without degrading short-text quality
-BASE_NO_REPEAT_NGRAM    = 4     # phrase-level: blocks any 4-gram from repeating
-                                 # catches "I'm a faggot. I'm a faggot." loops
-                                 # without penalising legitimate word reuse
 
 INSTRUCT_MAX_NEW_TOKENS = 200   # JSON verdict+reasoning ≈100-150 tokens
 INSTRUCT_TEMPERATURE    = 0.45  # raised from 0.30 — allows CoT to explore context
