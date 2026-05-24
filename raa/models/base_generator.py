@@ -21,7 +21,18 @@ Stop tokens: '"' (close quote), '\n' (end of tweet line).
 
 import re
 import logging
+import warnings
 import torch
+
+# Suppress the HuggingFace max_new_tokens + max_length warning — fires ~60x per
+# run because we set max_new_tokens=80 on models that have max_length=4096.
+# max_new_tokens takes precedence as intended; the warning is pure noise.
+warnings.filterwarnings(
+    "ignore",
+    message=r".*`max_new_tokens`.*`max_length`.*",
+    category=UserWarning,
+)
+
 from transformers import (
     AutoTokenizer,
     AutoModelForCausalLM,
@@ -34,13 +45,6 @@ from raa import config as cfg
 from raa.data.schemas import StanceConfig
 from raa.prompts.generation import build_generation_prompt, TWEET_ANCHOR
 from raa.prompts.contrastive import build_contrastive_prompt
-
-import warnings
-warnings.filterwarnings(
-    "ignore",
-    message=".*`max_new_tokens`.*`max_length`.*",
-    category=UserWarning
-)
 
 log = logging.getLogger("raa")
 
@@ -133,6 +137,8 @@ _STOP_PATTERNS = [
     r"\[user:\s*@",                          # [user: @username
     r"###\s*Corpus",                         # ### Corpus Content
     r"\nEach example has",                   # annotation instruction leak
+    # Inline annotation metadata — corpus label fields leaked into tweet body
+    r'["\']?\s*(?:Pragmatic role|Speaker position|Annotation|Tags|FATA|MultiRECLAIM)\s*:',
 ]
 
 _JUNK_LINE = re.compile(
@@ -149,18 +155,19 @@ _JUNK_LINE = re.compile(
 def _clean_output(raw: str, slur: str) -> str:
     """
     1. Strip closing quote (the document-continuation anchor)
-    2. Truncate at first template leak / inline citation
+    2. Truncate at first template leak / inline citation / annotation metadata
     3. Strip leading artifact lines
     4. Enforce 280-character Twitter limit
     5. Validity gates:
-       a. Slur present and text ≥ 15 chars
-       b. Negation check — reject "not a [slur]" / "never a [slur]" / "don't use the term [slur]"
-          These are disavowal constructions, not reclamation. The speaker distances
-          from the slur identity rather than appropriating it.
+       a. Min length ≥ 10 chars AND literal slur present.
+          10 chars allows "I'm a fag." (10) and "I'm queer." (10).
+          Variant detection: if a censored variant (f*ggot, fagg0t) is found
+          but NOT the literal slur, return empty to trigger regeneration —
+          censored variants are not valid training data for MultiPRIDE.
+       b. Negation check — reject "not a [slur]" / "never a [slur]" / "don't
+          use the term [slur]". Disavowal constructions, not reclamation.
        c. Repetition loop check — reject if unique_words/total_words < 0.35
-          when text is > 20 words. Catches degenerate looping output that passes
-          MPEC (scores on unique vocabulary) and the instruct validator (reads the
-          first assertion only).
+          when text is > 20 words. Catches degenerate looping output.
     """
     # Strip closing quote anchor — may be doubled ("") due to model continuation
     text = raw.strip().strip('"').strip()
@@ -183,19 +190,31 @@ def _clean_output(raw: str, slur: str) -> str:
     if len(text) > 280:
         text = text[:280].rsplit(" ", 1)[0]
 
-    # Gate a: slur present and minimum length
-    if len(text) < 15 or slur.lower() not in text.lower():
+    # Gate a: minimum length + slur presence
+    # Variant regex catches censored forms (f*ggot, fagg0t, f@ggots) —
+    # if a variant is present but NOT the literal slur, regenerate rather
+    # than accept: censored output is not usable as MultiPRIDE training data.
+    if len(text) < 10:
+        return ""
+    text_lower = text.lower()
+    slur_literal = slur.lower() in text_lower
+    slur_variant = bool(re.search(
+        rf"f[a@]g{{1,2}}[o0]t?s?",
+        text_lower,
+        re.IGNORECASE,
+    )) if slur.lower().startswith("f") else False
+    if not slur_literal:
+        if slur_variant:
+            log.debug(f"  Censored variant detected — regenerating: {text[:60]!r}")
         return ""
 
     # Gate b: negation / disavowal check
-    # "I am not a faggot", "I don't use the term faggot", "never a faggot"
     _negation_patterns = [
         rf"\bnot\s+a\s+{re.escape(slur)}",
         rf"\bnever\s+a\s+{re.escape(slur)}",
         rf"\bdon'?t\s+use\s+the\s+(?:term|word)\s+[\"']?{re.escape(slur)}",
         rf"\brefuse\s+to\s+(?:use|say|call)\s+[\"']?{re.escape(slur)}",
     ]
-    text_lower = text.lower()
     for pat in _negation_patterns:
         if re.search(pat, text_lower):
             return ""
