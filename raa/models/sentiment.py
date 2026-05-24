@@ -34,9 +34,10 @@ from transformers import AutoTokenizer, AutoModelForSequenceClassification
 from raa import config as cfg
 
 log = logging.getLogger("raa")
-# Suppress transformers LOAD REPORT — "roberta.embeddings.position_ids UNEXPECTED"
-# is expected when loading classification models from a different architecture base.
+# Suppress "The following layers were not sharded" — comes from accelerate
+# when all layers fit on one device (expected for small CPU-resident models)
 logging.getLogger("transformers.modeling_utils").setLevel(logging.ERROR)
+logging.getLogger("accelerate").setLevel(logging.ERROR)
 
 # ── Label maps ────────────────────────────────────────────────────────────────
 

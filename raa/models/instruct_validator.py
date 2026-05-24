@@ -40,15 +40,14 @@ warnings.filterwarnings(
     category=UserWarning,
 )
 
-import logging
-logging.getLogger("transformers.generation.utils").setLevel(logging.ERROR)
-
 from transformers import AutoTokenizer, AutoModelForCausalLM, BitsAndBytesConfig
 
 from raa import config as cfg
 from raa.data.schemas import InstructVerdict, StanceConfig
 
 log = logging.getLogger("raa")
+logging.getLogger("transformers.generation.utils").setLevel(logging.ERROR)
+logging.getLogger("accelerate").setLevel(logging.ERROR)
 
 # ── Validation system prompt ──────────────────────────────────────────────────
 

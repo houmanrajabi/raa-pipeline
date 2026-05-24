@@ -52,6 +52,8 @@ log = logging.getLogger("raa")
 # max_length are set. max_new_tokens takes precedence as intended — suppress
 # the noise at the logging level (filterwarnings does not reach HF loggers).
 logging.getLogger("transformers.generation.utils").setLevel(logging.ERROR)
+# Suppress "The following layers were not sharded" from accelerate
+logging.getLogger("accelerate").setLevel(logging.ERROR)
 
 # ── Stopping criteria ─────────────────────────────────────────────────────────
 
