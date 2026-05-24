@@ -105,7 +105,6 @@ INSTRUCT_MODEL_HF = "meta-llama/Meta-Llama-3-8B-Instruct"
 MODEL_REVISION    = None        # pin before paper submission
 MODEL_DTYPE       = "bfloat16"
 LOAD_IN_8BIT      = False        # requires: pip install bitsandbytes
-SEQUENTIAL_LOADING  = False   # unload base before loading instruct
 
 BASE_MAX_NEW_TOKENS     = 80    # tweets ≤280 chars ≈50-70 tokens; hardware
                                  # stopping halts at newline — 200 was 3-4× over
@@ -188,7 +187,10 @@ IREC_THRESHOLD       = 0.10     # calibrated on model-based S/T for English
                                 # that assumed higher P values than models produce)
 MAX_ATTEMPTS         = 3        # generation attempts before discarding
 SIMILARITY_THRESHOLD = 0.7      # Jaccard ceiling for counterpart copy detection
-NR_MSEC_CEILING      = 0.40    # counterpart gate — rejects accidental reclamation
+NR_MSEC_CEILING      = 0.38    # tightened from 0.40 — "She's a slut and she's proud"
+                                 # scored exactly 0.400 and passed despite being
+                                 # near-reclamatory. 0.38 excludes that edge case
+                                 # while keeping victimisation (0.01–0.15) clear.
                                 # drift. Attacks/victimisation typically score
                                 # 0.01–0.25; genuine reclamation scores > 0.50.
 
@@ -208,3 +210,6 @@ MSEC_MASK_TOKEN = "[TERM]"
 # ── Pipeline behaviour ────────────────────────────────────────────────────────
 
 SKIP_INSTRUCT = False           # True = Stage 1 + 3 + 4 only (no validator)
+SEQUENTIAL_LOADING = False      # True = unload base before loading instruct
+                                 # Required for bf16 on 24GB VRAM (RTX 3090)
+                                 # Set True when LOAD_IN_8BIT = False
