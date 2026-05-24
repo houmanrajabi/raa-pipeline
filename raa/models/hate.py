@@ -27,6 +27,9 @@ from transformers import AutoTokenizer, AutoModelForSequenceClassification
 from raa import config as cfg
 
 log = logging.getLogger("raa")
+# Suppress transformers LOAD REPORT — "roberta.embeddings.position_ids UNEXPECTED"
+# is expected when loading classification models from a different architecture base.
+logging.getLogger("transformers.modeling_utils").setLevel(logging.ERROR)
 
 _USE_T        = cfg.USE_HATE_MODEL[cfg.LANGUAGE]
 _TARGET_LABEL = cfg.HATE_TARGET_LABEL[cfg.LANGUAGE]
