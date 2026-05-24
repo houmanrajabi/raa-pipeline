@@ -33,9 +33,6 @@ warnings.filterwarnings(
     category=UserWarning,
 )
 
-import logging
-logging.getLogger("transformers.generation.utils").setLevel(logging.ERROR)
-
 from transformers import (
     AutoTokenizer,
     AutoModelForCausalLM,
@@ -50,6 +47,11 @@ from raa.prompts.generation import build_generation_prompt, TWEET_ANCHOR
 from raa.prompts.contrastive import build_contrastive_prompt
 
 log = logging.getLogger("raa")
+
+# HuggingFace fires a logger.warning_once() when both max_new_tokens and
+# max_length are set. max_new_tokens takes precedence as intended — suppress
+# the noise at the logging level (filterwarnings does not reach HF loggers).
+logging.getLogger("transformers.generation.utils").setLevel(logging.ERROR)
 
 # ── Stopping criteria ─────────────────────────────────────────────────────────
 
@@ -247,12 +249,14 @@ def generate(prompt: str, slur: str) -> str:
     with torch.no_grad():
         output_ids = _model.generate(
             **inputs,
-            max_new_tokens     = cfg.BASE_MAX_NEW_TOKENS,
-            temperature        = cfg.BASE_TEMPERATURE,
-            top_p              = cfg.BASE_TOP_P,
-            do_sample          = True,
-            pad_token_id       = _tokenizer.eos_token_id,
-            stopping_criteria  = _stopping,
+            max_new_tokens       = cfg.BASE_MAX_NEW_TOKENS,
+            temperature          = cfg.BASE_TEMPERATURE,
+            top_p                = cfg.BASE_TOP_P,
+            do_sample            = True,
+            pad_token_id         = _tokenizer.eos_token_id,
+            stopping_criteria    = _stopping,
+            repetition_penalty   = cfg.BASE_REPETITION_PENALTY,
+            no_repeat_ngram_size = cfg.BASE_NO_REPEAT_NGRAM,
         )
 
     new_ids = output_ids[0][in_len:]
