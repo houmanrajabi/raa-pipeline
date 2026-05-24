@@ -191,7 +191,7 @@ USE_HATE_MODEL: dict[str, bool] = {
 IREC_THRESHOLD       = 0.10     # calibrated on model-based S/T for English
                                 # (rule-based test harness used 0.25 —
                                 # that assumed higher P values than models produce)
-MAX_ATTEMPTS         = 3        # generation attempts before discarding
+MAX_ATTEMPTS         = 5        # generation attempts before discarding
 SIMILARITY_THRESHOLD = 0.7      # Jaccard ceiling for counterpart copy detection
 NR_MSEC_CEILING      = 0.38    # tightened from 0.40 — "She's a slut and she's proud"
                                  # scored exactly 0.400 and passed despite being
