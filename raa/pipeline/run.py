@@ -84,6 +84,9 @@ def main() -> None:
                         help="Language (default: from config)")
     parser.add_argument("--skip-instruct", action="store_true",
                         help="Skip Stage 2 instruct validation")
+    parser.add_argument("--output",        type=str,  default=None,
+                        help="Output JSONL path (default: cfg.PAIRS_FILE). "
+                             "Use separate files per job to avoid race conditions.")
     parser.add_argument("--verbose",       action="store_true",
                         help="DEBUG-level console output")
     args = parser.parse_args()
@@ -93,6 +96,7 @@ def main() -> None:
         cfg.SKIP_INSTRUCT = True
     if args.lang != cfg.LANGUAGE:
         cfg.LANGUAGE = args.lang
+    output_path = args.output if args.output else str(cfg.PAIRS_FILE)
 
     setup_logging(verbose=args.verbose)
 
@@ -105,7 +109,7 @@ def main() -> None:
     log.info(f"  Skip instruct   : {cfg.SKIP_INSTRUCT}")
     log.info(f"  I_rec threshold : {cfg.IREC_THRESHOLD}")
     log.info(f"  Max attempts    : {cfg.MAX_ATTEMPTS}")
-    log.info(f"  Output          : {cfg.PAIRS_FILE}")
+    log.info(f"  Output          : {output_path}")
     log.info("=" * 60)
 
     stance = StanceConfig(
@@ -119,7 +123,7 @@ def main() -> None:
 
     pairs: list[ContrastivePair] = []
 
-    with open(cfg.PAIRS_FILE, "a", encoding="utf-8") as out_f:
+    with open(output_path, "a", encoding="utf-8") as out_f:
         for i in range(args.n):
             log.info(f"\nPair {i+1}/{args.n}")
             pair = run_pair(stance, batch_idx=i)
