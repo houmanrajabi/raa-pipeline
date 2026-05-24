@@ -1,7 +1,7 @@
 import json
 from collections import defaultdict
 
-with open('i_rec/raa_pairs.jsonl') as f:
+with open('i_rec/raa_clean.jsonl') as f:
     pairs = [json.loads(l) for l in f if l.strip()]
 
 by_slur = defaultdict(list)
@@ -27,7 +27,7 @@ output = {
     }
 }
 
-with open('i_rec/raa_pairs_sorted1.json', 'w', encoding='utf-8') as f:
+with open('i_rec/raa_clean.json', 'w', encoding='utf-8') as f:
     json.dump(output, f, ensure_ascii=False, indent=2)
 
 print(f"Total : {output['meta']['total_pairs']}")
