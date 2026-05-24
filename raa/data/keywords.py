@@ -34,8 +34,8 @@ SLURS: dict[str, list[str]] = {
         "fag", "bitch", "gay", "puss", "queer",
         "drag", "whore", "queen", "slut", "sissy", "slay",
         # Additions
-        "faggot", "faggots",    
-        "trans",                
+        # "faggot", "faggots",    
+        # "trans",                
     ],
     "es": [
         # Table 7 Stage 1 
