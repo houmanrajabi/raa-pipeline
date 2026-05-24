@@ -99,6 +99,22 @@ def load_pairs(path: str) -> list:
 
 # ── Deduplication ─────────────────────────────────────────────────────────────
 
+def remove_empty_text_pairs(pairs: list):
+    """Remove pairs where either the reclaimed or non_reclaimed text is empty/whitespace."""
+    kept, removed = [], []
+    for p in pairs:
+        rt = get_rec_text(p).strip()
+        nt = get_nr_text(p).strip()
+        if not rt or not nt:
+            p = dict(p)
+            p["_removal_reason"] = "empty_text"
+            p["_empty_side"] = "reclaimed" if not rt else "non_reclaimed"
+            removed.append(p)
+        else:
+            kept.append(p)
+    return kept, removed
+
+
 def remove_intra_pair_duplicates(pairs: list, threshold: float):
     """Remove pairs where reclaimed ≈ non_reclaimed text."""
     kept, removed = [], []
@@ -172,13 +188,14 @@ def remove_within_slur_duplicates(pairs: list, threshold: float):
 
 # ── Report ────────────────────────────────────────────────────────────────────
 
-def report(pairs_in, intra_removed, within_removed, pairs_out):
+def report(pairs_in, empty_removed, intra_removed, within_removed, pairs_out):
     n_in  = len(pairs_in)
     n_out = len(pairs_out)
     print("\n" + "═" * 64)
     print("  RAA DEDUPLICATION REPORT")
     print("═" * 64)
     print(f"  Input pairs:                    {n_in}")
+    print(f"  Empty text removed:             {len(empty_removed)}")
     print(f"  Intra-pair duplicates removed:  {len(intra_removed)}")
     print(f"  Within-slur duplicates removed: {len(within_removed)}")
     print(f"  Output pairs:                   {n_out}  "
@@ -191,6 +208,16 @@ def report(pairs_in, intra_removed, within_removed, pairs_out):
     for slur in sorted(in_ct):
         b = in_ct[slur]; a = out_ct.get(slur, 0)
         print(f"  {slur:<10} {b:>7} {a:>7} {b - a:>8}")
+
+    if empty_removed:
+        print(f"\n  ── EMPTY TEXT ({len(empty_removed)}) ──")
+        for p in empty_removed:
+            side = p.get("_empty_side", "?")
+            print(f"  [{p['slur']}] empty side: {side}")
+            print(f"    REC: '{get_rec_text(p)[:70]}'")
+            print(f"    NR:  '{get_nr_text(p)[:70]}'")
+    else:
+        print("\n  ── EMPTY TEXT: none found ──")
 
     if intra_removed:
         print(f"\n  ── INTRA-PAIR DUPLICATES ({len(intra_removed)}) ──")
@@ -213,7 +240,7 @@ def report(pairs_in, intra_removed, within_removed, pairs_out):
 
 def write_jsonl(pairs: list, path: str):
     _skip = {"_removal_reason", "_sim_rec_nr", "_sim_to_kept",
-             "_kept_text", "_kept_msec", "_loser_msec"}
+             "_kept_text", "_kept_msec", "_loser_msec", "_empty_side"}
     with open(path, "w", encoding="utf-8") as f:
         for p in pairs:
             clean = {k: v for k, v in p.items() if k not in _skip}
@@ -237,15 +264,17 @@ def main():
 
     pairs = load_pairs(args.input)
 
-    after_intra,  intra_removed  = remove_intra_pair_duplicates(pairs,       args.intra_threshold)
+    after_empty,  empty_removed  = remove_empty_text_pairs(pairs)
+    after_intra,  intra_removed  = remove_intra_pair_duplicates(after_empty,  args.intra_threshold)
     after_within, within_removed = remove_within_slur_duplicates(after_intra, args.within_threshold)
 
-    report(pairs, intra_removed, within_removed, after_within)
+    report(pairs, empty_removed, intra_removed, within_removed, after_within)
     write_jsonl(after_within, args.output)
 
     if args.removed_log:
-        write_jsonl(intra_removed + within_removed, args.removed_log)
-        print(f"[audit] {len(intra_removed) + len(within_removed)} removed → {args.removed_log}")
+        all_removed = empty_removed + intra_removed + within_removed
+        write_jsonl(all_removed, args.removed_log)
+        print(f"[audit] {len(all_removed)} removed → {args.removed_log}")
 
 
 if __name__ == "__main__":
