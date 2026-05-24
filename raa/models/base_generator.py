@@ -255,10 +255,10 @@ def generate(prompt: str, slur: str) -> str:
             do_sample            = True,
             pad_token_id         = _tokenizer.eos_token_id,
             stopping_criteria    = _stopping,
-            repetition_penalty   = cfg.BASE_REPETITION_PENALTY,
-            # no_repeat_ngram_size excluded: counterpart generation requires
-            # structural mirroring of the anchor — ngram blocking prevents
-            # the model from generating surface-similar counterparts.
+            # repetition_penalty excluded: applies to prompt tokens too, which
+            # includes the slur in the document-continuation header — causes
+            # model to avoid generating the exact slur token in output.
+            # Loop prevention handled by Gate c (unique_ratio < 0.35).
         )
 
     new_ids = output_ids[0][in_len:]

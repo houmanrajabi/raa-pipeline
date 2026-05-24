@@ -62,9 +62,10 @@ def _print_metrics(pairs: list[ContrastivePair]) -> None:
     log.info("PIPELINE METRICS")
     log.info("─" * 60)
     log.info(f"  Total pairs attempted       : {total}")
-    log.info(f"  Reclaimed accepted          : {accepted_rec} ({accepted_rec/total:.1%})")
-    log.info(f"  Counterpart accepted        : {accepted_nr} ({accepted_nr/total:.1%})")
-    log.info(f"  Complete pairs              : {complete} ({complete/total:.1%})")
+    pct = lambda n: f"{n/total:.1%}" if total > 0 else "n/a"
+    log.info(f"  Reclaimed accepted          : {accepted_rec} ({pct(accepted_rec)})")
+    log.info(f"  Counterpart accepted        : {accepted_nr} ({pct(accepted_nr)})")
+    log.info(f"  Complete pairs              : {complete} ({pct(complete)})")
     log.info(f"  Mean attempts (reclaimed)   : {mean_attempts:.2f}")
     log.info(f"  Output file                 : {cfg.PAIRS_FILE}")
     log.info("─" * 60)

@@ -116,10 +116,9 @@ BASE_MAX_NEW_TOKENS     = 80    # tweets ≤280 chars ≈50-70 tokens; hardware
                                  # stopping halts at newline — 200 was 3-4× over
 BASE_TEMPERATURE        = 0.85  # empirically validated for register diversity
 BASE_TOP_P              = 0.9
-BASE_REPETITION_PENALTY = 1.3   # token-level: penalises previously seen tokens
-                                 # suppresses "I'm a faggot. I'm a faggot." loops
-                                 # no_repeat_ngram_size excluded — incompatible with
-                                 # counterpart surface mirroring (anchor in prompt)
+# repetition_penalty excluded: penalises prompt tokens including the slur,
+# causing model to avoid generating the exact slur in output. Loop prevention
+# handled by Gate c (unique_ratio < 0.35) in _clean_output().
 
 INSTRUCT_MAX_NEW_TOKENS = 200   # JSON verdict+reasoning ≈100-150 tokens
 INSTRUCT_TEMPERATURE    = 0.45  # raised from 0.30 — allows CoT to explore context
