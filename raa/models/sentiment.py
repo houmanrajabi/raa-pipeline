@@ -52,8 +52,10 @@ def _load() -> None:
     if _model is not None:
         return
     log.info(f"Loading sentiment model: {_MODEL_NAME}")
-    _tokenizer = AutoTokenizer.from_pretrained(_MODEL_NAME)
-    _model     = AutoModelForSequenceClassification.from_pretrained(_MODEL_NAME)
+    _tokenizer = AutoTokenizer.from_pretrained(
+        _MODEL_NAME, revision=cfg.SENTIMENT_MODEL_REVISION)
+    _model     = AutoModelForSequenceClassification.from_pretrained(
+        _MODEL_NAME, revision=cfg.SENTIMENT_MODEL_REVISION)
     _model.eval()
     log.info("Sentiment model ready (CPU)")
 

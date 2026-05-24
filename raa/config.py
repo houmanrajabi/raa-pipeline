@@ -96,15 +96,21 @@ OUTPUT_DIR.mkdir(exist_ok=True)
 LANGUAGE = "en"
 
 # ── Generation models ─────────────────────────────────────────────────────────
-# Both loaded simultaneously at startup in 8-bit (bitsandbytes).
-# Pin MODEL_REVISION to a commit hash before the final paper run:
-#   huggingface.co/meta-llama/Meta-Llama-3-8B → Files and versions → copy hash
+# Both loaded simultaneously at startup in bf16 on A40 (48GB VRAM).
+# Revisions pinned from hf_cache/hub/models--*/refs/main on 2026-05-24
+# before final generation run — ensures all dataset examples come from
+# identical model checkpoints regardless of future HuggingFace updates.
 
 BASE_MODEL_HF     = "meta-llama/Meta-Llama-3-8B"
 INSTRUCT_MODEL_HF = "meta-llama/Meta-Llama-3-8B-Instruct"
-MODEL_REVISION    = None        # pin before paper submission
+
+BASE_MODEL_REVISION      = "8cde5ca8380496c9a6cc7ef3a8b46a0372a1d920"
+INSTRUCT_MODEL_REVISION  = "8afb486c1db24fe5011ec46dfbe5b5dccdb575c2"
+SENTIMENT_MODEL_REVISION = "f2f1202b1bdeb07342385c3f807f9c07cd8f5cf8"
+HATE_MODEL_REVISION      = "c77b3b9d3b2284d628d03b2d74ccd6dd1bc60698"
+
 MODEL_DTYPE       = "bfloat16"
-LOAD_IN_8BIT      = False        # requires: pip install bitsandbytes
+LOAD_IN_8BIT      = False       # bf16 native on A40 (48GB) — no quantization needed
 
 BASE_MAX_NEW_TOKENS     = 80    # tweets ≤280 chars ≈50-70 tokens; hardware
                                  # stopping halts at newline — 200 was 3-4× over
@@ -211,5 +217,5 @@ MSEC_MASK_TOKEN = "[TERM]"
 
 SKIP_INSTRUCT = False           # True = Stage 1 + 3 + 4 only (no validator)
 SEQUENTIAL_LOADING = False      # True = unload base before loading instruct
-                                 # Required for bf16 on 24GB VRAM (RTX 3090)
-                                 # Set True when LOAD_IN_8BIT = False
+                                 # Only needed for bf16 on 24GB VRAM (RTX 3090)
+                                 # A40 (48GB): False — both models fit simultaneously

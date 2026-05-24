@@ -90,7 +90,7 @@ def _load() -> None:
 
     _tokenizer = AutoTokenizer.from_pretrained(
         cfg.INSTRUCT_MODEL_HF,
-        revision=cfg.MODEL_REVISION,
+        revision=cfg.INSTRUCT_MODEL_REVISION,
     )
 
     quant_config = BitsAndBytesConfig(load_in_8bit=True) if cfg.LOAD_IN_8BIT else None
@@ -98,7 +98,7 @@ def _load() -> None:
 
     _model = AutoModelForCausalLM.from_pretrained(
         cfg.INSTRUCT_MODEL_HF,
-        revision=cfg.MODEL_REVISION,
+        revision=cfg.INSTRUCT_MODEL_REVISION,
         quantization_config=quant_config,
         device_map=device_map,
         dtype=getattr(torch, cfg.MODEL_DTYPE),
