@@ -36,6 +36,13 @@ from transformers import AutoTokenizer, AutoModelForCausalLM, BitsAndBytesConfig
 from raa import config as cfg
 from raa.data.schemas import InstructVerdict, StanceConfig
 
+import warnings
+warnings.filterwarnings(
+    "ignore",
+    message=".*`max_new_tokens`.*`max_length`.*",
+    category=UserWarning
+)
+
 log = logging.getLogger("raa")
 
 # ── Validation system prompt ──────────────────────────────────────────────────

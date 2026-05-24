@@ -35,6 +35,13 @@ from raa.data.schemas import StanceConfig
 from raa.prompts.generation import build_generation_prompt, TWEET_ANCHOR
 from raa.prompts.contrastive import build_contrastive_prompt
 
+import warnings
+warnings.filterwarnings(
+    "ignore",
+    message=".*`max_new_tokens`.*`max_length`.*",
+    category=UserWarning
+)
+
 log = logging.getLogger("raa")
 
 # ── Stopping criteria ─────────────────────────────────────────────────────────
