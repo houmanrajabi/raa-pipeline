@@ -104,8 +104,8 @@ BASE_MODEL_HF     = "meta-llama/Meta-Llama-3-8B"
 INSTRUCT_MODEL_HF = "meta-llama/Meta-Llama-3-8B-Instruct"
 MODEL_REVISION    = None        # pin before paper submission
 MODEL_DTYPE       = "bfloat16"
-LOAD_IN_8BIT      = True        # requires: pip install bitsandbytes
-SEQUENTIAL_LOADING  = True   # unload base before loading instruct
+LOAD_IN_8BIT      = False        # requires: pip install bitsandbytes
+SEQUENTIAL_LOADING  = False   # unload base before loading instruct
 
 BASE_MAX_NEW_TOKENS     = 80    # tweets ≤280 chars ≈50-70 tokens; hardware
                                  # stopping halts at newline — 200 was 3-4× over

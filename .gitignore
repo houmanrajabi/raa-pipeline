@@ -17,3 +17,7 @@ run_output.txt
 run_with_instruct.txt
 raa/raa.log
 raa/output/raa_pairs.jsonl
+run_job_a.sh
+run_job_b.sh
+raa/output/
+logs/

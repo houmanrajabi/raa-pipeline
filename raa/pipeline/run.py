@@ -118,7 +118,7 @@ def main() -> None:
 
     pairs: list[ContrastivePair] = []
 
-    with open(cfg.PAIRS_FILE, "w", encoding="utf-8") as out_f:
+    with open(cfg.PAIRS_FILE, "a", encoding="utf-8") as out_f:
         for i in range(args.n):
             log.info(f"\nPair {i+1}/{args.n}")
             pair = run_pair(stance, batch_idx=i)
