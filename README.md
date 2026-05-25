@@ -45,6 +45,7 @@ i_rec/
 │       ├── pair.py               # Full contrastive pair loop
 │       └── run.py                # CLI entry point
 ├── deduplicate_raa.py            # Post-generation deduplication (intra-pair + within-slur)
+├── convert.py                    # Sort by slur in readable JSON format
 ├── pyproject.toml                # uv-managed dependencies, torch cu128 index
 ├── model_revisions.txt           # Pinned revision hashes from hf_cache
 └── run_production_a/b.sh         # SLURM scripts for PoliTo gpu_a40_ext
@@ -82,7 +83,35 @@ Fix: mask the slur to `[TERM]` before all scoring and validation. After masking,
 
 ---
 
-## Running
+## Data Access
+
+Large output files are tracked with DVC and stored on Google Drive (`gdrive://1L6vUpLkxee3w_YzItO3Cj1qXJnPOTb9H`).
+
+**Tracked files:**
+
+| File | Description |
+|---|---|
+| `raa_pairs_production.jsonl` | 434 raw pairs — full pipeline output |
+| `raa_clean.jsonl` | 369 deduplicated pairs (intra=0.85, within=0.75) |
+| `raa_clean.json` | Same, sorted by slur in readable JSON format |
+| `remove.jsonl` | 65 removed pairs with removal reason |
+| `dedup_report.txt` | Full deduplication report with per-slur counts |
+| `raa_pairs_production_out.txt` | Pipeline run log |
+
+**Pull with DVC** (requires service account key):
+
+```bash
+dvc remote modify --local gdrive gdrive_use_service_account true
+dvc remote modify --local gdrive gdrive_service_account_json_file_path /path/to/key.json
+dvc pull
+```
+
+**Without a key:** all files are also available directly in the shared Google Drive folder for quick review:
+https://drive.google.com/drive/folders/1L6vUpLkxee3w_YzItO3Cj1qXJnPOTb9H
+
+---
+
+
 
 ```bash
 # Install
@@ -102,5 +131,4 @@ python deduplicate_raa.py raa_pairs.jsonl raa_pairs_clean.jsonl \
     --report dedup_report.txt
 ```
 
-**Hardware**: RTX 3090 (24GB, 8-bit) or A40 (48GB, bf16, `LOAD_IN_8BIT=False`). CUDA ≥ 12.1 required.
-
+**Hardware**: RTX 3090 (24GB, 8-bit) or A40 (48GB, bf16, `LOAD_IN_8BIT=False`, `SEQUENTIAL_LOADING = False`). CUDA ≥ 12.1 required.
