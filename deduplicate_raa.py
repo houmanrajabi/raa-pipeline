@@ -13,7 +13,7 @@ Removes two categories of duplicates from a RAA pairs JSONL or JSON file:
      Resolution: keep the pair with the higher reclaimed MSEC composite score.
 
 Input formats accepted:
-  - JSONL  : one JSON object per line, each with keys {slur, reclaimed, non_reclaimed}
+  - JSONL  : one JSON object per line, each with keys {reclaimed, non_reclaimed}
   - JSON   : {"meta": ..., "pairs_by_slur": {slur: [pairs]}}  (pipeline batch format)
 
 Output: clean JSONL (one pair per line) + printed removal report.
@@ -50,7 +50,9 @@ def get_rec_text(pair: dict) -> str:
     return pair["reclaimed"]["text"]
 
 def get_nr_text(pair: dict) -> str:
-    return pair["non_reclaimed"]["text"]
+    # Bug 1 fix: non_reclaimed may be null for unpaired examples
+    nr = pair.get("non_reclaimed")
+    return nr["text"] if nr else ""
 
 
 # ── Loading ───────────────────────────────────────────────────────────────────
@@ -59,7 +61,6 @@ def load_pairs(path: str) -> list:
     raw = Path(path).read_text(encoding="utf-8")
     pairs = []
 
-    # Try JSONL (multiple lines, each a JSON object)
     lines = [l.strip() for l in raw.splitlines() if l.strip()]
     if len(lines) > 1:
         try:
@@ -67,28 +68,27 @@ def load_pairs(path: str) -> list:
             if isinstance(first, dict) and "reclaimed" in first:
                 for line in lines:
                     obj = json.loads(line)
-                    if "slur" not in obj:
-                        obj["slur"] = obj["reclaimed"]["stance"]["slur"]
+                    # Bug 2 fix: always set slur from stance, unconditionally
+                    obj["slur"] = obj["reclaimed"]["stance"]["slur"]
                     pairs.append(obj)
                 print(f"[load] JSONL — {len(pairs)} records")
                 return pairs
         except (json.JSONDecodeError, KeyError):
             pass
 
-    # Single JSON object
     data = json.loads(raw)
 
     if isinstance(data, list):
         for obj in data:
-            if "slur" not in obj:
-                obj["slur"] = obj["reclaimed"]["stance"]["slur"]
+            obj["slur"] = obj["reclaimed"]["stance"]["slur"]
             pairs.append(obj)
         print(f"[load] JSON list — {len(pairs)} records")
 
     elif isinstance(data, dict) and "pairs_by_slur" in data:
         for slur, slur_pairs in data["pairs_by_slur"].items():
             for p in slur_pairs:
-                pairs.append({"slur": slur, **p})
+                p["slur"] = slur
+                pairs.append(p)
         print(f"[load] JSON batch — {len(pairs)} records")
 
     else:
@@ -100,7 +100,7 @@ def load_pairs(path: str) -> list:
 # ── Deduplication ─────────────────────────────────────────────────────────────
 
 def remove_empty_text_pairs(pairs: list):
-    """Remove pairs where either the reclaimed or non_reclaimed text is empty/whitespace."""
+    """Remove pairs where either side is empty or non_reclaimed is null."""
     kept, removed = [], []
     for p in pairs:
         rt = get_rec_text(p).strip()
@@ -143,11 +143,10 @@ def remove_within_slur_duplicates(pairs: list, threshold: float):
 
     for slur, sp in by_slur.items():
         n = len(sp)
-
-        # Union-Find
         parent = list(range(n))
 
-        def find(x):
+        # Bug 3 fix: find() takes parent as argument — no closure over loop variable
+        def find(x, parent=parent):
             while parent[x] != x:
                 parent[x] = parent[parent[x]]
                 x = parent[x]
@@ -169,7 +168,6 @@ def remove_within_slur_duplicates(pairs: list, threshold: float):
                 kept_all.append(sp[cluster_idxs[0]])
                 continue
 
-            # Best = highest reclaimed MSEC
             ranked = sorted(cluster_idxs, key=lambda i: get_rec_msec(sp[i]), reverse=True)
             winner = sp[ranked[0]]
             kept_all.append(winner)
@@ -188,52 +186,74 @@ def remove_within_slur_duplicates(pairs: list, threshold: float):
 
 # ── Report ────────────────────────────────────────────────────────────────────
 
-def report(pairs_in, empty_removed, intra_removed, within_removed, pairs_out):
+def report(pairs_in, empty_removed, intra_removed, within_removed, pairs_out,
+           report_path: str = None):
     n_in  = len(pairs_in)
     n_out = len(pairs_out)
-    print("\n" + "═" * 64)
-    print("  RAA DEDUPLICATION REPORT")
-    print("═" * 64)
-    print(f"  Input pairs:                    {n_in}")
-    print(f"  Empty text removed:             {len(empty_removed)}")
-    print(f"  Intra-pair duplicates removed:  {len(intra_removed)}")
-    print(f"  Within-slur duplicates removed: {len(within_removed)}")
-    print(f"  Output pairs:                   {n_out}  "
-          f"({n_in - n_out} removed = {(n_in - n_out) / n_in * 100:.1f}%)")
-    print("═" * 64)
+
+    lines = []
+    lines.append("═" * 64)
+    lines.append("  RAA DEDUPLICATION REPORT")
+    lines.append("═" * 64)
+    lines.append(f"  Input pairs:                    {n_in}")
+    lines.append(f"  Empty / unpaired removed:       {len(empty_removed)}")
+    lines.append(f"  Intra-pair duplicates removed:  {len(intra_removed)}")
+    lines.append(f"  Within-slur duplicates removed: {len(within_removed)}")
+    pct = (n_in - n_out) / n_in * 100 if n_in > 0 else 0
+    lines.append(f"  Output pairs:                   {n_out}  "
+                 f"({n_in - n_out} removed = {pct:.1f}%)")
+    lines.append("═" * 64)
 
     in_ct  = Counter(p["slur"] for p in pairs_in)
     out_ct = Counter(p["slur"] for p in pairs_out)
-    print(f"\n  {'Slur':<10} {'Before':>7} {'After':>7} {'Removed':>8}")
+    lines.append(f"\n  {'Slur':<12} {'Before':>7} {'After':>7} {'Removed':>8}")
+    lines.append(f"  {'-'*12} {'-'*7} {'-'*7} {'-'*8}")
     for slur in sorted(in_ct):
         b = in_ct[slur]; a = out_ct.get(slur, 0)
-        print(f"  {slur:<10} {b:>7} {a:>7} {b - a:>8}")
+        lines.append(f"  {slur:<12} {b:>7} {a:>7} {b - a:>8}")
 
     if empty_removed:
-        print(f"\n  ── EMPTY TEXT ({len(empty_removed)}) ──")
+        lines.append(f"\n  ── EMPTY / UNPAIRED ({len(empty_removed)}) ──")
         for p in empty_removed:
             side = p.get("_empty_side", "?")
-            print(f"  [{p['slur']}] empty side: {side}")
-            print(f"    REC: '{get_rec_text(p)[:70]}'")
-            print(f"    NR:  '{get_nr_text(p)[:70]}'")
+            lines.append(f"  [{p['slur']}] empty side: {side}")
+            lines.append(f"    REC: '{get_rec_text(p)[:70]}'")
     else:
-        print("\n  ── EMPTY TEXT: none found ──")
+        lines.append("\n  ── EMPTY / UNPAIRED: none ──")
 
     if intra_removed:
-        print(f"\n  ── INTRA-PAIR DUPLICATES ({len(intra_removed)}) ──")
+        lines.append(f"\n  ── INTRA-PAIR DUPLICATES ({len(intra_removed)}) ──")
         for p in intra_removed:
-            print(f"  [{p['slur']}] sim={p['_sim_rec_nr']}")
-            print(f"    REC: {get_rec_text(p)[:70]}")
-            print(f"    NR:  {get_nr_text(p)[:70]}")
+            lines.append(f"  [{p['slur']}] sim={p['_sim_rec_nr']}")
+            lines.append(f"    REC: {get_rec_text(p)[:70]}")
+            lines.append(f"    NR:  {get_nr_text(p)[:70]}")
+    else:
+        lines.append("\n  ── INTRA-PAIR DUPLICATES: none ──")
 
     if within_removed:
-        print(f"\n  ── WITHIN-SLUR DUPLICATES ({len(within_removed)}) ──")
+        lines.append(f"\n  ── WITHIN-SLUR DUPLICATES ({len(within_removed)}) ──")
         for p in within_removed:
-            print(f"  [{p['slur']}] sim={p['_sim_to_kept']}  "
-                  f"removed MSEC={p['_loser_msec']}  kept MSEC={p['_kept_msec']}")
-            print(f"    removed: {get_rec_text(p)[:70]}")
-            print(f"    kept:    {p['_kept_text'][:70]}")
-    print()
+            lines.append(f"  [{p['slur']}] sim={p['_sim_to_kept']}  "
+                         f"removed MSEC={p['_loser_msec']}  kept MSEC={p['_kept_msec']}")
+            lines.append(f"    removed: {get_rec_text(p)[:70]}")
+            lines.append(f"    kept:    {p['_kept_text'][:70]}")
+    else:
+        lines.append("\n  ── WITHIN-SLUR DUPLICATES: none ──")
+
+    lines.append("")
+    output = "\n".join(lines)
+    print(output)
+
+    if report_path:
+        import datetime
+        header = (
+            f"RAA Deduplication Report\n"
+            f"Generated: {datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n"
+            f"Thresholds: intra-pair={INTRA_PAIR_THRESHOLD}  "
+            f"within-slur={WITHIN_SLUR_THRESHOLD}\n\n"
+        )
+        Path(report_path).write_text(header + output, encoding="utf-8")
+        print(f"[report] saved → {report_path}")
 
 
 # ── Write ─────────────────────────────────────────────────────────────────────
@@ -259,16 +279,24 @@ def main():
     parser.add_argument("--within-threshold", type=float, default=0.72,
                         help="Rec/rec sim threshold for within-slur removal (default 0.72)")
     parser.add_argument("--removed-log", default=None,
-                        help="Optional JSONL file to write removed pairs for audit")
+                        help="Optional JSONL to write removed pairs for audit")
+    parser.add_argument("--report", default=None,
+                        help="Optional txt file to save the deduplication report")
     args = parser.parse_args()
 
     pairs = load_pairs(args.input)
+
+    # Update module-level thresholds so report header reflects actual values used
+    global INTRA_PAIR_THRESHOLD, WITHIN_SLUR_THRESHOLD
+    INTRA_PAIR_THRESHOLD  = args.intra_threshold
+    WITHIN_SLUR_THRESHOLD = args.within_threshold
 
     after_empty,  empty_removed  = remove_empty_text_pairs(pairs)
     after_intra,  intra_removed  = remove_intra_pair_duplicates(after_empty,  args.intra_threshold)
     after_within, within_removed = remove_within_slur_duplicates(after_intra, args.within_threshold)
 
-    report(pairs, empty_removed, intra_removed, within_removed, after_within)
+    report(pairs, empty_removed, intra_removed, within_removed, after_within,
+           report_path=args.report)
     write_jsonl(after_within, args.output)
 
     if args.removed_log:
