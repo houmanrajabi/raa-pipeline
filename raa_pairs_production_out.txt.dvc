@@ -1,0 +1,5 @@
+outs:
+- md5: ac770be9216c55606afbe11636e0d983
+  size: 1874621
+  hash: md5
+  path: raa_pairs_production_out.txt

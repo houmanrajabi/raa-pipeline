@@ -1,0 +1,5 @@
+outs:
+- md5: b2dee5103894d2bd7e3525ffd7af3d35
+  size: 913546
+  hash: md5
+  path: raa_clean.json

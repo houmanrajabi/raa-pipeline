@@ -1,0 +1,5 @@
+outs:
+- md5: 207e876b874bb85c6d2483e0515f11fc
+  size: 9632
+  hash: md5
+  path: dedup_report.txt

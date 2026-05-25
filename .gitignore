@@ -21,3 +21,9 @@ run_job_a.sh
 run_job_b.sh
 raa/output/
 logs/
+/dedup_report.txt
+/raa_clean.json
+/raa_clean.jsonl
+/raa_pairs_production_out.txt
+/raa_pairs_production.jsonl
+/remove.jsonl
