@@ -48,7 +48,7 @@ i_rec/
 ├── convert.py                    # Sort by slur in readable JSON format
 ├── pyproject.toml                # uv-managed dependencies, torch cu128 index
 ├── model_revisions.txt           # Pinned revision hashes from hf_cache
-└── run_production_a/b.sh         # SLURM scripts for PoliTo gpu_a40_ext
+└── run_production_a/b.sh         # SLURM scripts for gpu_a40_ext
 ```
 
 ---
@@ -94,7 +94,7 @@ Large output files are tracked with DVC and stored on Google Drive (`gdrive://1L
 | `raa_pairs_production.jsonl` | 434 raw pairs — full pipeline output |
 | `raa_clean.jsonl` | 369 deduplicated pairs (intra=0.85, within=0.75) |
 | `raa_clean.json` | Same, sorted by slur in readable JSON format |
-| `remove.jsonl` | 65 removed pairs with removal reason |
+| `remove.jsonl` | 65 removed pairs |
 | `dedup_report.txt` | Full deduplication report with per-slur counts |
 | `raa_pairs_production_out.txt` | Pipeline run log |
 
