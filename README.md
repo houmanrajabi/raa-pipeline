@@ -47,8 +47,7 @@ i_rec/
 ├── deduplicate_raa.py            # Post-generation deduplication (intra-pair + within-slur)
 ├── convert.py                    # Sort by slur in readable JSON format
 ├── pyproject.toml                # uv-managed dependencies, torch cu128 index
-├── model_revisions.txt           # Pinned revision hashes from hf_cache
-└── run_production_a/b.sh         # SLURM scripts for gpu_a40_ext
+└── model_revisions.txt           # Pinned revision hashes from hf_cache
 ```
 
 ---
