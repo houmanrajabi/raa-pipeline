@@ -248,7 +248,6 @@ def report(pairs_in, empty_removed, intra_removed, within_removed, pairs_out,
         import datetime
         header = (
             f"RAA Deduplication Report\n"
-            f"Generated: {datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n"
             f"Thresholds: intra-pair={INTRA_PAIR_THRESHOLD}  "
             f"within-slur={WITHIN_SLUR_THRESHOLD}\n\n"
         )
