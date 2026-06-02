@@ -1,0 +1,5 @@
+outs:
+- md5: a2f77123bc2707fe5df8b5adca6c114f
+  size: 571635
+  hash: md5
+  path: clean_inverted_pairs.jsonl

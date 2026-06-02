@@ -1,0 +1,5 @@
+outs:
+- md5: 175ebe8023d8def25bce4ecf8a0c30e9
+  size: 34474
+  hash: md5
+  path: inverted_pairs_report.txt

@@ -2,7 +2,7 @@ import json
 import sys
 from pathlib import Path
 
-INPUT_PATH  = Path("raa_clean.jsonl")
+INPUT_PATH  = Path("data/processed/raa_clean.jsonl")
 OUTPUT_JSONL = Path("clean_inverted_pairs.jsonl")
 OUTPUT_REPORT = Path("inverted_pairs_report.txt")
 

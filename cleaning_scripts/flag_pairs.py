@@ -188,7 +188,7 @@ def main():
     )
     parser.add_argument(
         "--input",  default="raa_clean.json",
-        help="Path to raa_clean.json (default: raa_clean.json)"
+        help="Path to raa_clean.json (default: data/processed/raa_clean.json)"
     )
     parser.add_argument(
         "--output", default="flagged_pairs.json",
