@@ -187,11 +187,11 @@ def main():
         description="Flag problematic contrastive pairs in raa_clean.json"
     )
     parser.add_argument(
-        "--input",  default="raa_clean.json",
+        "--input",  default="data/processed/raa_clean.json",
         help="Path to raa_clean.json (default: data/processed/raa_clean.json)"
     )
     parser.add_argument(
-        "--output", default="flagged_pairs.json",
+        "--output", default="data/final/flagged_pairs.json",
         help="Path for output file (default: flagged_pairs.json)"
     )
     parser.add_argument(

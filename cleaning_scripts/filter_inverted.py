@@ -3,8 +3,8 @@ import sys
 from pathlib import Path
 
 INPUT_PATH  = Path("data/processed/raa_clean.jsonl")
-OUTPUT_JSONL = Path("clean_inverted_pairs.jsonl")
-OUTPUT_REPORT = Path("inverted_pairs_report.txt")
+OUTPUT_JSONL = Path("data/final/clean_inverted_pairs.jsonl")
+OUTPUT_REPORT = Path("data/final/inverted_pairs_report.txt")
 
 kept    = []
 dropped = []
