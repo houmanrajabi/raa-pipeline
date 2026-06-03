@@ -4,9 +4,9 @@ Synthetic contrastive pair generation. For every accepted reclaimed example the 
 
 ---
 
-## Status — May 2026
+## Status
 
-434 raw pairs generated across 11 English slurs from MultiPRIDE Table 7 (`fag, bitch, gay, puss, queer, drag, whore, queen, slut, sissy, slay`), 40 target pairs per slur, on A40 GPU, bf16. After deduplication: **369 clean pairs**.
+434 raw pairs generated across 11 English slurs from MultiPRIDE Table 7 (`fag, bitch, gay, puss, queer, drag, whore, queen, slut, sissy, slay`), 40 target pairs per slur, on A40 GPU, bf16. After deduplication: 369 clean pairs, and after inverted removal **337 final pairs**.
 
 All model revisions pinned (2026-05-24):
 
