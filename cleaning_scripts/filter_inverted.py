@@ -1,3 +1,11 @@
+"""
+filter_inverted.py
+
+Drops pairs where the non-reclaimed counterpart scores a higher MSEC/MPEC
+composite than its reclaimed anchor (inverted — the pairing failed), and
+writes a per-pair report of what was dropped and why.
+"""
+
 import json
 import sys
 from pathlib import Path

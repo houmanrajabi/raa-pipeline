@@ -60,14 +60,7 @@ def build_feedback(msec_bd, stance: StanceConfig, instruct_reason: str = "") -> 
 def run_stages(stance: StanceConfig) -> GeneratedExample | None:
     """
     Runs Stages 1-4 for one StanceConfig.
-
     Returns an accepted GeneratedExample or None if all attempts exhausted.
-    Both MSEC and I_rec breakdowns are stored in the returned example.
-
-    Sequential loading (SEQUENTIAL_LOADING=True):
-        Each iteration: [reload base] -> Stage 1 -> [unload base] -> Stage 2
-        -> Stage 3 -> Stage 4. Base model is only resident during generation,
-        freeing VRAM for the instruct model during validation.
     """
     feedback = ""
 

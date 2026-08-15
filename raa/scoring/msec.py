@@ -1,93 +1,13 @@
 """
 raa/scoring/msec.py
 
-MSEC — Masked Sentiment-Empowerment Composite.
+MSEC — Masked Sentiment-Empowerment Composite (MPEC in the paper; same
+metric and formula, renamed after this code was written — names below
+are unchanged intentionally, not a mismatch with the paper).
 
-This is NOT I_rec. It is a pragmatically-motivated variant designed for
-the RAA generation pipeline where no human-labelled ground truth exists.
-
-Why a new metric is needed
-──────────────────────────
-The original I_rec formula (irec.py, replicating Ghavidel-Rajabi §3.2.1)
-was designed to be used as ONE feature among 61 in a Random Forest trained
-on human-labelled MultiRECLAIM data. In that context, I_rec does not need
-to be correct on every individual example — it carries correlational signal
-across a labelled training set.
-
-In the RAA pipeline, I_rec is the sole accept/reject gate for generated
-examples. No human ground truth validates the output. This changes the
-requirements fundamentally.
-
-The Paradox Score hypothesis failure
-──────────────────────────────────────
-The Paradox Score P = S_norm × (1 - T) assumes that reclaimed text has
-simultaneously high positive sentiment (S) AND low hate probability (T).
-This hypothesis fails on English LGBTQ+ slur data:
-
-Empirical evidence (English, slur="faggot"):
-    Model: cardiffnlp/twitter-xlm-roberta-base-sentiment
-    "I am a faggot and proud of who I am"    S_norm = 0.234  (suppressed)
-    "You disgusting faggot, get out"          S_norm = 0.036
-
-    Model: cardiffnlp/twitter-roberta-base-offensive
-    "I am a faggot and proud of who I am"    T = 0.901      (collapses)
-    "You disgusting faggot, get out"          T = 0.919
-
-Both S and T are dominated by the slur token's lexical prior in model
-training data. The models learned "faggot → negative/offensive" as a
-near-deterministic mapping. The contextual signal (proud, who I am)
-is overridden. P ≈ 0 for ALL direct slur uses — the paradox is invisible.
-
-MSEC design
-────────────
-MSEC replaces I_rec with three modifications:
-
-1. LEXICAL MASKING: the slur is replaced with MSEC_MASK_TOKEN before
-   computing S_norm and T. This removes the slur's lexical prior.
-   S_norm then reflects genuine contextual sentiment.
-
-   Known limitation: the mask token itself has a semantic prior.
-   ABLATION REQUIRED: test [COMMUNITY TERM], [WORD], blank, [MASK].
-   See config.MSEC_MASK_TOKEN.
-
-2. T COMPUTED ON MASKED TEXT: hate models collapse on the raw slur token
-   (T ≈ 0.9 for all uses regardless of context). The fix is the same as
-   for S: mask the slur before computing T. "I am a [COMMUNITY TERM] and
-   proud" should produce low T; "You disgusting [COMMUNITY TERM], get out"
-   should produce high T. This restores the Paradox Score P = S × (1-T).
-
-   Previous approach (now superseded): T was set to 0.0 for English,
-   reducing MSEC to a sentiment-empowerment composite without the paradox
-   component. This was a workaround for the slur-token collapse rather than
-   a principled fix. With masking applied to T as well, the full formula
-   can be used for English. EMPIRICAL VALIDATION REQUIRED — run smoke test.
-
-3. NO HARD GATE ON R_self: the previous irec_masked.py zeroed out
-   the score when R_self = 0.0 to prevent neutral-reference false
-   positives. Per second-opinion review, this is an engineering patch
-   that systematically excludes valid reclamatory forms (second-person:
-   "You [SLUR]s are icons", imperative: "Stand up, [SLUR]s!", etc.).
-   R_self contributes multiplicatively as per the original formula.
-   Neutral reference false positives must be caught by FATA validation.
-
-Known limitations
-──────────────────
-- Tuned on four manually constructed test cases — catastrophic overfitting
-  risk. FATA annotator validation is non-negotiable before training use.
-  Minimum: 200 accepted + 100 rejected examples validated by community
-  annotators using the FATA protocol.
-- Mask token ablation not yet conducted. [COMMUNITY TERM] may inflate
-  S_norm due to positive academic semantic prior. Same risk applies to T.
-- T on masked text untested empirically — hate model may still fail to
-  distinguish reclamation from attack when the slur is absent, if the
-  surrounding context features (grammar, punctuation) are insufficient.
-- Neutral reference false positives remain possible when E_norm is high
-  and R_self > 0 (e.g. "I think the word faggot is a reclaimed term").
-- MSEC is now consistent across languages: all use S_masked × (1-T_masked)
-  × (1 + R_self) × (1 + E_norm) / 4. Report scores per language separately.
-
-Both MSEC and I_rec are computed for every generated example and stored
-in the output JSONL. The thesis reports both distributions.
+Masks the slur before scoring sentiment/hate so the classifiers aren't
+dominated by the slur token's lexical prior. Both MSEC and the unmasked
+I_rec are computed for every example and stored for comparison.
 
 Run as module from project root:
     uv run -m raa.scoring.msec
@@ -130,22 +50,9 @@ def _mask_slur(text: str, slur: str) -> str:
 
 def compute_msec(text: str, slur: str) -> tuple[IrecBreakdown, IrecBreakdown]:
     """
-    Computes MSEC (masked) and I_rec (unmasked) for comparison.
-
-    Parameters
-    ----------
-    text : generated post text
-    slur : slur token from StanceConfig
-
-    Returns
-    -------
-    (msec_breakdown, irec_breakdown)
-
-    msec_breakdown  : S/T computed on slur-masked text
-    irec_breakdown  : S/T computed on original text (I_rec replication)
-
-    R_self and E_norm are computed on the original unmasked text for both —
-    pronouns and empowerment keywords are not affected by the slur token.
+    Computes MSEC (masked) and I_rec (unmasked) for the same text, for
+    comparison. R_self and E_norm are computed on unmasked text for both —
+    pronouns and empowerment keywords aren't affected by the slur token.
     """
     _load_spacy()
 

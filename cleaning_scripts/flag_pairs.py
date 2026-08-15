@@ -1,47 +1,19 @@
 """
 flag_pairs.py
-─────────────────────────────────────────────────────────────────────────────
-Flags problematic contrastive pairs in raa_clean.json under three criteria:
 
-  1. inverted_pair      — NR MSEC > REC MSEC
-                          The non-reclaimed counterpart scores higher on the
-                          reclamation metric than the reclaimed anchor.
+Flags problematic contrastive pairs in raa_clean.json ("msec" field/flag
+names below are "MPEC" in the paper — same metric, unrenamed in code):
 
-  2. suspicious_nr_msec — NR MSEC > 0.25
-                          The counterpart may have drifted toward reclamation;
-                          the MPEC ceiling gate (0.38) did not catch it.
-
+  1. inverted_pair      — NR MPEC > REC MPEC (counterpart outscores anchor)
+  2. suspicious_nr_msec — NR MPEC > 0.25 (may have drifted past the 0.38
+                          pipeline ceiling without tripping it)
   3. near_identical     — Jaccard(rec_text, nr_text) > 0.55
-                          The two texts are too lexically similar to form a
-                          valid contrastive pair.
 
-A pair may be flagged for more than one reason; multi-flagged pairs are the
-most serious quality failures.  Output is written to flagged_pairs.json.
+A pair may be flagged for more than one reason. Output: flagged_pairs.json.
 
-Usage
-─────
-    python flag_pairs.py                          # uses defaults below
-    python flag_pairs.py --input  raa_clean.json  \\
-                         --output flagged_pairs.json \\
-                         --nr-msec-ceiling 0.25   \\
-                         --jaccard-threshold 0.55
-
-Output schema (one object per flagged pair)
-───────────────────────────────────────────
-    slur                str
-    pair_index          int   — position inside pairs_by_slur[slur]
-    rec_text            str
-    nr_text             str
-    nr_role_hint        str
-    rec_msec            float
-    nr_msec             float
-    rec_S / rec_T / rec_P / rec_R / rec_E   float  (MPEC components)
-    nr_S  / nr_T                             float
-    rec_attempts        int
-    nr_attempts         int
-    flag_reasons        list[str]
-    jaccard_similarity  float
-    msec_delta          float  (nr_msec − rec_msec; positive = inverted)
+Usage:
+    python flag_pairs.py --input raa_clean.json --output flagged_pairs.json \\
+        --nr-msec-ceiling 0.25 --jaccard-threshold 0.55
 """
 
 import argparse

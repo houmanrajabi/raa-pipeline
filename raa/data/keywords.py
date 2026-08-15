@@ -1,27 +1,16 @@
 """
 raa/data/keywords.py
 
-Language-specific keyword lists for I_rec scoring.
+Language-specific keyword lists for I_rec/MSEC scoring, sourced from
+MultiPRIDE @ EVALITA 2026 (Ferrando et al. 2026) Table 7. Stored as
+lemma forms — scoring/irec.py lemmatises before matching, so inflected
+variants are covered automatically.
 
-Source — MultiPRIDE @ EVALITA 2026 (Ferrando et al. 2026), Table 7.
-Selected by the MultiPRIDE research team through LGBTQ+ community consultation.
-
-Matching strategy
-─────────────────
-scoring/irec.py lemmatises text with spaCy before matching.
-Table 7 Stage 1 slurs are stored in lemma form — inflected variants
-(plurals, feminine forms) are covered by lemmatisation automatically.
-
-Three explicit additions beyond Table 7:
-    "faggot" / "faggots"  — distinct lexical entry from "fag", not an
-                            inflection. Most frequent English slur in the
-                            corpus (470 instances, Table 6). Cannot be
-                            derived by lemmatising "fag".
-    "trans" (en, es)      — absent from Table 7 Stage 1 for English and
-                            Spanish but present in Table 6 test-set data.
-
-SLURS               : Table 7 Stage 1 + three additions
-EMPOWERMENT_KEYWORDS: Table 7 Stage 2 
+SLURS["en"] intentionally matches only Table 7 Stage 1 entries — the
+"faggot"/"faggots" and "trans" lines below are commented out by design,
+not omitted by accident. This list is used only to catch secondary
+corpus variants during masking (see msec.py _mask_slur); the primary
+slur passed per-example is unaffected by what's in this list.
 """
 
 # ── Slurs ─────────────────────────────────────────────────────────────────────
@@ -33,9 +22,9 @@ SLURS: dict[str, list[str]] = {
         # Table 7 Stage 1 
         "fag", "bitch", "gay", "puss", "queer",
         "drag", "whore", "queen", "slut", "sissy", "slay",
-        # Additions
-        # "faggot", "faggots",    
-        # "trans",                
+        # Intentionally excluded — Table 7 Stage 1 only:
+        # "faggot", "faggots",
+        # "trans",
     ],
     "es": [
         # Table 7 Stage 1 

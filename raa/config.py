@@ -1,81 +1,14 @@
 """
 raa/config.py
 
-All runtime constants for the RAA pipeline.
-Edit LANGUAGE to switch language context. Only the models for the active
-language are loaded at runtime — no memory overhead for unused languages.
+Runtime constants for the RAA pipeline. Set LANGUAGE to switch language
+context — only that language's models are loaded at runtime.
 
-─────────────────────────────────────────────────────────────────────────────
-Memory layout (RTX 3090, 24GB) for LANGUAGE = "en"
-─────────────────────────────────────────────────────────────────────────────
-    Base model      (8-bit LLM)     ~8.0 GB
-    Instruct model  (8-bit LLM)     ~8.0 GB
-    Sentiment model (~560 MB each)  ~0.6 GB
-    Hate model      (~560 MB each)  ~0.6 GB
-    Activations / overhead          ~6.0 GB
-    ────────────────────────────────────────
-    Total                          ~23.2 GB  ✓
-
-─────────────────────────────────────────────────────────────────────────────
-I_rec formula (Ghavidel-Rajabi §3.2.1)
-─────────────────────────────────────────────────────────────────────────────
-    S_continuous = P(positive) - P(negative)   ← full softmax, NOT argmax
-    S_norm       = (S_continuous + 1) / 2      → [0, 1]
-    T            = P(hate_label)               → [0, 1]
-    P            = S_norm × (1 - T)            Paradox Score
-    I_rec        = P × (1 + R_self) × (1 + E_norm) / 4
-
-    Divergences from the EVALITA submission (documented for thesis §3):
-    1. S is continuous (P(pos)-P(neg)) not discrete argmax {0, 0.5, 1.0}
-    2. E is normalised to [0,1]; raw count in submission breaks boundedness
-    3. R_self = first_person / all_pronouns (bounded); submission ambiguous
-    4. No VADER fallback — continuous S eliminates the need
-    5. Language-specific models instead of one multilingual model for all
-    6. T uses hate_sexuality class (en) not hate-against-women/immigrants
-
-─────────────────────────────────────────────────────────────────────────────
-Model choices — critical notes
-─────────────────────────────────────────────────────────────────────────────
-    SENTIMENT
-      en: twitter-xlm-roberta-base-sentiment  — multilingual, Twitter-trained
-          labels: Negative / Neutral / Positive
-          S_continuous = P(Positive) - P(Negative)
-
-      es: robertuito-sentiment-analysis        — 500M Spanish tweets, TASS 2020
-          labels: NEG / NEU / POS
-          S_continuous = P(POS) - P(NEG)
-
-      it: feel-it-italian-sentiment            — UmBERTo, Italian Twitter,
-          labels: negative / positive  (binary) SENTIPOLC16, MilaNLP (same
-          S_norm = P(positive)  directly       group as MultiPRIDE task)
-
-    HATE  (T = probability of the relevant hate label)
-      en: twitter-roberta-base-offensive      — measures whether speech is
-          T = P(OFF)                            directed offensively AT someone.
-                                               Reclamation is self/community-
-                                               directed → lower T. Attacks are
-                                               other-directed → higher T.
-                                               More context-sensitive than
-                                               hate_sexuality which fires on
-                                               the slur token regardless of
-                                               pragmatic direction.
-
-      es: twitter-xlm-roberta-base-hate-spanish — XLM-R fine-tuned on
-          T = P(HATE)                            HaterNet + SemEval 2019
-                                                 Spanish subset. Twitter-
-                                                 trained, same CardiffNLP
-                                                 ecosystem.
-
-      it: unitary/multilingual-toxic-xlm-roberta — best available for Italian.
-          T = P(toxic)                            Not hate-specific but covers
-                                                  toxicity in Italian. Document
-                                                  as limitation in thesis §5.5.
-
-    Domain caveat (all hate models): trained on data where LGBTQ+ slurs
-    appear in hate contexts. None distinguish reclaimed from hateful use.
-    T variance comes from surrounding context toxicity, not slur presence.
-    P = S × (1-T) is informative only when explicit toxicity markers differ.
-    Acknowledge this in thesis — I_rec is a heuristic, not a classifier.
+I_rec formula (Ghavidel-Rajabi §3.2.1):
+    S_norm = (P(positive) - P(negative) + 1) / 2   → [0, 1]
+    T      = P(hate_label)                          → [0, 1]
+    P      = S_norm × (1 - T)                        Paradox Score
+    I_rec  = P × (1 + R_self) × (1 + E_norm) / 4
 """
 
 from pathlib import Path
@@ -96,10 +29,8 @@ OUTPUT_DIR.mkdir(exist_ok=True)
 LANGUAGE = "en"
 
 # ── Generation models ─────────────────────────────────────────────────────────
-# Both loaded simultaneously at startup in bf16 on A40 (48GB VRAM).
-# Revisions pinned from hf_cache/hub/models--*/refs/main on 2026-05-24
-# before final generation run — ensures all dataset examples come from
-# identical model checkpoints regardless of future HuggingFace updates.
+# Revisions pinned 2026-05-24 so all dataset examples come from identical
+# checkpoints regardless of future HuggingFace updates.
 
 BASE_MODEL_HF     = "meta-llama/Meta-Llama-3-8B"
 INSTRUCT_MODEL_HF = "meta-llama/Meta-Llama-3-8B-Instruct"
@@ -116,9 +47,9 @@ BASE_MAX_NEW_TOKENS     = 80    # tweets ≤280 chars ≈50-70 tokens; hardware
                                  # stopping halts at newline — 200 was 3-4× over
 BASE_TEMPERATURE        = 0.85  # empirically validated for register diversity
 BASE_TOP_P              = 0.9
-# repetition_penalty excluded: penalises prompt tokens including the slur,
-# causing model to avoid generating the exact slur in output. Loop prevention
-# handled by Gate c (unique_ratio < 0.35) in _clean_output().
+# repetition_penalty excluded: it penalises the slur token in the prompt too,
+# so the model avoids reproducing it. Loop prevention is handled instead by
+# Gate c (unique_ratio < 0.35) in _clean_output().
 
 INSTRUCT_MAX_NEW_TOKENS = 200   # JSON verdict+reasoning ≈100-150 tokens
 INSTRUCT_TEMPERATURE    = 0.45  # raised from 0.30 — allows CoT to explore context
@@ -170,50 +101,28 @@ HATE_TARGET_LABEL = {
     "it": "toxic",
 }
 
-# T (hate/offensive probability) is disabled for English.
-# Empirical finding: both twitter-roberta-base-offensive and
-# twitter-roberta-base-hate-latest-st collapse on the slur token itself
-# (T ≈ 0.9 for reclamation, victimisation, and attack alike),
-# providing no discriminative signal for English LGBTQ+ slur contexts.
-# For English: P = S_norm directly (T = 0.0).
-# For Spanish/Italian: P = S_norm × (1 - T) as per the original formula.
-# Document as a limitation and empirical finding in thesis §5.5.
+# English hate model is enabled (unlike raw T, which collapses on the slur
+# token) because msec.py scores it on slur-masked text — see msec.py.
 USE_HATE_MODEL: dict[str, bool] = {
-    "en": True,   # Re-enabled: T was disabled because the slur token collapsed
-                  # scores (T≈0.9 for ALL uses). Root cause was the token, not
-                  # the model. msec.py now passes masked text to compute_t(),
-                  # which removes the slur prior. T on masked text reflects
-                  # genuine contextual toxicity — restoring the Paradox Score.
-                  # EMPIRICAL VALIDATION REQUIRED: smoke test msec.py first.
+    "en": True,
     "es": True,
     "it": True,
 }
 
 # ── I_rec / MSEC parameters ───────────────────────────────────────────────────
+# NOTE: "MSEC" here is "MPEC" in the paper (Masked Paradox-Empowerment
+# Composite) — same metric, renamed after this code was written.
 
 IREC_THRESHOLD       = 0.10     # calibrated on model-based S/T for English
-                                # (rule-based test harness used 0.25 —
-                                # that assumed higher P values than models produce)
 MAX_ATTEMPTS         = 5        # generation attempts before discarding
 SIMILARITY_THRESHOLD = 0.7      # Jaccard ceiling for counterpart copy detection
-NR_MSEC_CEILING      = 0.38    # tightened from 0.40 — "She's a slut and she's proud"
-                                 # scored exactly 0.400 and passed despite being
-                                 # near-reclamatory. 0.38 excludes that edge case
-                                 # while keeping victimisation (0.01–0.15) clear.
-                                # drift. Attacks/victimisation typically score
-                                # 0.01–0.25; genuine reclamation scores > 0.50.
+NR_MSEC_CEILING      = 0.38     # tightened from 0.40 — that value let a
+                                 # near-reclamatory edge case through
 
-# Mask token for MSEC (Masked Sentiment-Empowerment Composite).
-# Replaces the slur before sentiment/hate inference to remove lexical priors.
-# ABLATION REQUIRED before thesis submission — test all four values and report:
-#   "[TERM]"            — current choice: neutral, no empowerment keywords,
-#                         no sentiment prior. "[COMMUNITY TERM]" contained
-#                         "community" which is in the E_norm keyword list —
-#                         every masked post gained artificial E_norm inflation.
-#   "[COMMUNITY TERM]"  — previous choice; abandoned: "community" keyword inflates E_norm
-#   "[WORD]"            — neutral alternative
-#   " "                 — blank space, preserves grammar minimally
-#   "[MASK]"            — RoBERTa special token, may trigger fill-mask behaviour
+# Mask token for MSEC/MPEC — replaces the slur before sentiment/hate
+# inference to remove lexical priors. Was "[COMMUNITY TERM]"; dropped
+# because "community" is itself an E_norm empowerment keyword, inflating
+# every masked post's score.
 MSEC_MASK_TOKEN = "[TERM]"
 
 # ── Pipeline behaviour ────────────────────────────────────────────────────────

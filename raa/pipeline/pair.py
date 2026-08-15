@@ -137,14 +137,9 @@ def _run_nr_stages(
             log.warning(f"  NR similarity={sim:.2f} > {cfg.SIMILARITY_THRESHOLD} — rejected")
             continue
 
-        # Instruct validator disabled for counterparts.
-        # Evidence: alignment training causes the model to reject valid attacks
-        # and neutral references regardless of academic framing — it conflates
-        # "valid non-reclaimed" with "acceptable content."
-        # Victimisation was the only sub-type it accepted (sympathetic content).
-        # Replaced with MSEC ceiling: rejects accidental reclamation drift
-        # (MSEC > NR_MSEC_CEILING) while accepting attacks/victimisation/
-        # neutral references which typically score 0.01–0.30.
+        # Instruct validator is not used for counterparts — its alignment
+        # training rejects valid attacks/neutral references regardless of
+        # framing. Uses the MSEC/MPEC ceiling gate instead (see msec.py).
         msec_bd, irec_bd = compute_msec(text, nr_cfg.slur)
 
         if msec_bd.composite > cfg.NR_MSEC_CEILING:

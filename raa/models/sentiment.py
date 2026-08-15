@@ -1,26 +1,12 @@
 """
 raa/models/sentiment.py
 
-Loads the language-specific sentiment model and computes S_norm ∈ [0, 1].
+Loads the language-specific sentiment model and computes S_norm ∈ [0, 1]:
+    S_norm = (P(positive) - P(negative) + 1) / 2
+For the binary Italian model, P(negative) = 1 - P(positive), so this
+reduces to S_norm = P(positive) — same formula, no special case needed.
 
-S_norm formula
-──────────────
-Three-class models (en, es):
-    S_continuous = P(positive) - P(negative)   ∈ [-1, 1]
-    S_norm       = (S_continuous + 1) / 2      ∈ [0,  1]
-
-Binary model (it — feel-it):
-    S_norm = P(positive)                        ∈ [0,  1]
-    (equivalent to the three-class formula since P(neg) = 1 - P(pos))
-
-Why continuous and not argmax
-──────────────────────────────
-The notebook implementation mapped argmax label to {-1, 0, 1} producing
-only three discrete S_norm values {0.0, 0.5, 1.0}. The continuous form
-uses all softmax probabilities and removes the need for a VADER fallback.
-
-Model is loaded once on CPU — small enough (~560 MB) that GPU is better
-reserved for the two 8-bit LLMs.
+Model is CPU-resident (~560 MB) — GPU stays reserved for the two 8-bit LLMs.
 
 Run as module from project root:
     uv run -m raa.models.sentiment

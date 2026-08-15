@@ -10,7 +10,7 @@ Removes two categories of duplicates from a RAA pairs JSONL or JSON file:
   2. WITHIN-SLUR duplicates — two pairs for the same slur have nearly identical
      reclaimed texts (model converged on the same template).
      Default threshold: sim > 0.72
-     Resolution: keep the pair with the higher reclaimed MSEC composite score.
+     Resolution: keep the pair with the higher reclaimed MSEC/MPEC composite score.
 
 Input formats accepted:
   - JSONL  : one JSON object per line, each with keys {reclaimed, non_reclaimed}
@@ -50,7 +50,7 @@ def get_rec_text(pair: dict) -> str:
     return pair["reclaimed"]["text"]
 
 def get_nr_text(pair: dict) -> str:
-    # Bug 1 fix: non_reclaimed may be null for unpaired examples
+    # non_reclaimed may be null for unpaired examples
     nr = pair.get("non_reclaimed")
     return nr["text"] if nr else ""
 
@@ -68,7 +68,6 @@ def load_pairs(path: str) -> list:
             if isinstance(first, dict) and "reclaimed" in first:
                 for line in lines:
                     obj = json.loads(line)
-                    # Bug 2 fix: always set slur from stance, unconditionally
                     obj["slur"] = obj["reclaimed"]["stance"]["slur"]
                     pairs.append(obj)
                 print(f"[load] JSONL — {len(pairs)} records")
@@ -145,7 +144,7 @@ def remove_within_slur_duplicates(pairs: list, threshold: float):
         n = len(sp)
         parent = list(range(n))
 
-        # Bug 3 fix: find() takes parent as argument — no closure over loop variable
+        # parent passed as default arg — avoids closing over the loop variable
         def find(x, parent=parent):
             while parent[x] != x:
                 parent[x] = parent[parent[x]]

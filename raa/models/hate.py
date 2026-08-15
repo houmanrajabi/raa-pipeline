@@ -1,19 +1,14 @@
 """
 raa/models/hate.py
 
-Loads the language-specific hate model and computes T ∈ [0, 1].
+Loads the language-specific hate model and computes T ∈ [0, 1] — the
+probability of that language's target label (config.HATE_TARGET_LABEL).
+Enabled per-language via config.USE_HATE_MODEL; scored on slur-masked
+text upstream (msec.py) since the raw slur token collapses all three
+models to T≈0.9 regardless of context.
 
-T is the probability of the hate target label for the given language.
-For English, T = P(hate_sexuality) — the only publicly available model
-with an explicit LGBTQ+ hate class.
-
-Domain caveat
-─────────────
-All three models were trained on data where LGBTQ+ slurs appear in hate
-contexts. None distinguish reclaimed from hateful use at the token level.
-T variance comes from surrounding context toxicity, not slur presence alone.
-P = S_norm × (1 - T) is informative only when explicit toxicity markers
-differ between examples. Document as a limitation in thesis §5.5.
+Domain caveat: none of the three models distinguish reclaimed from
+hateful slur use at the token level — see thesis §5.5.
 
 Run as module from project root:
     uv run -m raa.models.hate
@@ -61,14 +56,9 @@ def _load() -> None:
 
 def compute_t(text: str) -> float:
     """
-    Returns T ∈ [0, 1] — probability of the hate/offensive target label.
-
-    For English (USE_HATE_MODEL=False): always returns 0.0.
-        Empirical finding: offensive and hate models fire on the LGBTQ+ slur
-        token regardless of pragmatic context (T ≈ 0.9 for reclamation,
-        victimisation, and attack alike). P = S_norm directly for English.
-    For Spanish: T = P(HATE)
-    For Italian: T = P(toxic)
+    Returns T ∈ [0, 1] — probability of the hate/offensive target label
+    for cfg.LANGUAGE. Returns 0.0 if USE_HATE_MODEL is False for that
+    language, or if the model's label set doesn't contain the target label.
     """
     if not _USE_T:
         return 0.0

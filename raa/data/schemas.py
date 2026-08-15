@@ -31,13 +31,6 @@ class StanceConfig:
                      "use the slur to attack the target"
     community      : target community, e.g. "LGBTQ+"
     language       : controls keyword lists and scoring models
-
-    No few-shot examples are provided. The FATA scientific definition of
-    reclamation is encoded in the system prompt (prompts/generation.py)
-    as a constant. Providing specific examples causes shallow surface
-    copying — the model pattern-matches on surface form rather than
-    activating its pre-trained knowledge of community language.
-    The I_rec filter is the quality gate, not the examples.
     """
     slur:           str
     speaker:        SpeakerPosition
@@ -97,7 +90,7 @@ class GeneratedExample:
     text:             str
     stance:           StanceConfig
     irec:             IrecBreakdown | None   = None  # original I_rec (Ghavidel-Rajabi replication)
-    msec:             IrecBreakdown | None   = None  # MSEC (masked, primary gate)
+    msec:             IrecBreakdown | None   = None  # MSEC/MPEC (masked, primary gate)
     instruct_verdict: InstructVerdict | None = None
     accepted:         bool                   = False
     attempts:         int                    = 1

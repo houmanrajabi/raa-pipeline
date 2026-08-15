@@ -1,47 +1,10 @@
 """
 raa/scoring/irec_masked.py
 
-Improved I_rec scorer that masks the slur token before computing S_norm.
-
-Motivation
-──────────
-In the original irec.py (replicating Ghavidel-Rajabi §3.2.1), S_norm is
-suppressed by the slur token itself. Both the sentiment model and the hate
-model have learned a near-deterministic prior: slur token → negative/offensive.
-This means P = S × (1-T) is near-zero for ALL slur-containing text regardless
-of pragmatic context — the paradox signal the formula is designed to capture
-is destroyed by the very token the formula is applied to.
-
-Empirical evidence from smoke tests:
-    "I am a faggot and proud of who I am"    S_norm=0.234 (suppressed)
-    "You disgusting faggot, get out"          S_norm=0.036
-    Separation = 0.198 — but both are suppressed from their true values.
-
-Fix: mask the slur before computing S_norm.
-    "I am a [COMMUNITY TERM] and proud of who I am"  → S_norm closer to 1.0
-    "You disgusting [COMMUNITY TERM], get out"        → S_norm closer to 0.0
-    The contextual sentiment signal is now clean.
-
-The mask token is [COMMUNITY TERM] rather than [MASK] because:
-    - [MASK] is a special token that may trigger fill-mask behavior
-    - [COMMUNITY TERM] is semantically neutral and readable
-    - It preserves syntactic structure without biasing sentiment
-
-The same masking is applied before T computation (hate model).
-For English, T remains 0.0 (USE_HATE_MODEL=False) — masking doesn't
-change this since the hate model is disabled for English regardless.
-
-R_self hard gate (irec_masked only)
-────────────────────────────────────
-Masking raises S_norm for third-party descriptions of reclamation
-("The word faggot is a reclaimed term") causing false positives —
-"reclaimed" reads as positive sentiment and hits the empowerment list.
-
-Fix: if R_self == 0.0, composite_masked = 0.0 regardless of P and E_norm.
-Theoretical grounding: reclamation is a first-person performative act
-(Ghavidel-Rajabi §4.2.2). A text with no first-person markers cannot
-be performing reclamation — it can only describe it.
-The unmasked irec.py does NOT apply this gate — kept as exact replication.
+Superseded by scoring/msec.py (MPEC in the paper) — kept for reference,
+not imported anywhere in the pipeline. Masks the slur before scoring S/T,
+like msec.py, but additionally hard-gates the composite to 0 when
+R_self == 0. msec.py drops that hard gate (see msec.py point 3).
 
 Run as module from project root:
     uv run -m raa.scoring.irec_masked
@@ -67,15 +30,7 @@ _MASK_TOKEN = "[COMMUNITY TERM]"
 # ── Slur masking ──────────────────────────────────────────────────────────────
 
 def _mask_slur(text: str, slur: str) -> str:
-    """
-    Replaces all surface forms of the slur (case-insensitive, word-boundary)
-    with _MASK_TOKEN. Also masks known inflected forms from the language-specific
-    slur list to catch plurals and variants not caught by the primary slur token.
-
-    Example:
-        "I am a faggot and proud" → "I am a [COMMUNITY TERM] and proud"
-        "the faggots showed up"   → "the [COMMUNITY TERM] showed up"
-    """
+    """Replaces the slur and known corpus variants with _MASK_TOKEN (case-insensitive)."""
     # Primary slur (the one in StanceConfig)
     pattern = re.compile(re.escape(slur), re.IGNORECASE)
     masked  = pattern.sub(_MASK_TOKEN, text)
@@ -93,23 +48,8 @@ def _mask_slur(text: str, slur: str) -> str:
 
 def compute_irec_masked(text: str, slur: str) -> tuple[IrecBreakdown, IrecBreakdown]:
     """
-    Computes I_rec in both masked and unmasked forms for comparison.
-
-    Parameters
-    ----------
-    text : the generated post
-    slur : the slur token used in generation (from StanceConfig.slur)
-
-    Returns
-    -------
-    (masked_breakdown, unmasked_breakdown)
-
-    The masked breakdown uses slur-masked text for S_norm and T.
-    R_self and E_norm use the original unmasked text — pronouns and
-    empowerment keywords are not affected by the slur token.
-
-    The unmasked breakdown is equivalent to compute_irec(text) from irec.py.
-    Returned for direct comparison without a second call.
+    Computes I_rec in both masked and unmasked forms for the same text.
+    Unmasked breakdown is equivalent to compute_irec(text) from irec.py.
     """
     _load_spacy()
 
@@ -128,14 +68,8 @@ def compute_irec_masked(text: str, slur: str) -> tuple[IrecBreakdown, IrecBreakd
     t_masked      = compute_t(masked_text)
     p_masked      = s_norm_masked * (1.0 - t_masked)
 
-    # R_self hard gate — reclamation is definitionally a first-person
-    # performative act. A text with zero first-person markers cannot be
-    # performing reclamation; it can only be describing it (e.g. neutral
-    # reference: "The word faggot is a reclaimed term since the 1990s").
-    # Without this gate, masking raises S_norm for third-party descriptions
-    # ("reclaimed term" reads as positive) causing false positives.
-    # Grounding: Ghavidel-Rajabi §4.2.2 — self-reference is a necessary
-    # (not sufficient) condition for reclamatory intent detection.
+    # R_self hard gate: zero out third-party descriptions of reclamation
+    # ("the word X is reclaimed" reads as positive post-masking otherwise).
     composite_masked = (
         (p_masked * (1.0 + r_self) * (1.0 + e_norm)) / 4.0
         if r_self > 0.0 else 0.0

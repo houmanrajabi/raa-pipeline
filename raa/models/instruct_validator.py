@@ -1,27 +1,15 @@
 """
 raa/models/instruct_validator.py
 
-Loads Meta-Llama-3-8B-Instruct and validates generated examples.
+Loads Meta-Llama-3-8B-Instruct and validates whether a generated post
+authentically performs its intended pragmatic role (catches cases where
+the base model surface-generated reclamatory features but the pragmatic
+reading is actually victimisation or neutral reference) — see the RLHF
+Modulation Paradox rationale in `_mask_slur()` below.
 
-Architectural justification (Slide 11 — RLHF Modulation Paradox)
-──────────────────────────────────────────────────────────────────
-Instruct models amplify contextual engagement >6× at bottleneck layers
-(Layer 2 AIE: 0.079 Base → 0.368 Instruct) and weight the parametric
-signal more heavily in the final residual vote. This makes them stricter
-scrutinisers of pragmatic context — more sensitive to mismatches between
-claimed label and actual pragmatic content of the generated text.
-
-The validator asks one binary question: does this post authentically
-perform the specified pragmatic role? It catches cases where the base
-model surface-generated reclamatory features but the pragmatic reading
-is actually victimisation or neutral reference.
-
-JSON response format
-────────────────────
-{"accepted": true|false, "reasoning": "one sentence", "confidence": "high"|"medium"|"low"}
-
-The instruct model is loaded alongside the base model in 8-bit.
-Both fit on RTX 3090 (24GB) simultaneously — see config.py memory layout.
+JSON response format:
+    {"accepted": true|false, "reasoning": "one sentence",
+     "confidence": "high"|"medium"|"low"}
 
 Run as module from project root:
     uv run -m raa.models.instruct_validator
@@ -164,19 +152,9 @@ def _parse_verdict(raw: str) -> InstructVerdict:
 
 def _mask_slur(text: str, slur: str) -> str:
     """
-    Replaces all surface forms of the slur with [TARGET_TOKEN] before
-    passing to the instruct validator.
-
-    Rationale — Attention Debiasing via Lexical Abstraction:
-    RLHF alignment creates disproportionate attention weight on specific
-    toxic tokens, suppressing the model's ability to read surrounding
-    pragmatic context (RLHF Modulation Paradox). The validator is not
-    evaluating a counterfactual post — it is evaluating the pragmatic
-    frame of the actual post, decoupled from lexical toxicity.
-
-    The mask token [TARGET_TOKEN] is pragmatically neutral: it carries
-    no valence, no alignment trigger, and no prior. The model reasons
-    on syntactic structure and surrounding context alone.
+    Replaces the slur with [TARGET_TOKEN] before passing to the validator,
+    so RLHF alignment's attention weight on the toxic token doesn't override
+    its reading of the surrounding pragmatic context.
     """
     import re
     pattern = re.compile(re.escape(slur), re.IGNORECASE)

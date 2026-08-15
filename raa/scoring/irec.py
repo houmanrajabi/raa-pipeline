@@ -1,33 +1,20 @@
 """
 raa/scoring/irec.py
 
-Computes I_rec and its components for a given text.
+Computes I_rec and its components for a given text (unmasked — see
+msec.py for the masked variant used as the pipeline's actual gate).
 
-Formula (Ghavidel-Rajabi §3.2.1)
-──────────────────────────────────
+Formula (Ghavidel-Rajabi §3.2.1):
     P      = S_norm × (1 - T)
     I_rec  = P × (1 + R_self) × (1 + E_norm) / 4
 
-    S_norm : from models/sentiment.py — continuous ∈ [0, 1]
-    T      : from models/hate.py      — 0.0 for English (model collapses on slur)
-    R_self : first_person / all_pronouns ∈ [0, 1]  — spaCy morph features
-    E_norm : keyword density ∈ [0, 1]              — Table 7 Stage 2 terms
+    S_norm : models/sentiment.py — continuous ∈ [0, 1]
+    T      : models/hate.py      — ∈ [0, 1], see config.USE_HATE_MODEL
+    R_self : first_person / all_pronouns ∈ [0, 1] — spaCy morph features
+    E_norm : keyword density ∈ [0, 1] — MultiPRIDE Table 7 Stage 2 terms
 
-Components
-──────────
-R_self
-    First-person pronouns (I, me, my, we, us, our) / all pronouns.
-    Bounded [0, 1] — avoids the unbounded ratio used in the EVALITA submission.
-    Uses spaCy morph feature Person=1 for first-person detection.
-    Note: also fires on victimisation ("they called ME") — the Identity Trap
-    (Ghavidel-Rajabi §4.2.2). Partially mitigated by P: victimisation has low
-    positive sentiment → low P → low I_rec regardless of R_self.
-
-E_norm
-    E_norm = min(count / word_count × 10, 1.0)
-    Keywords from MultiPRIDE Table 7 Stage 2 — data/keywords.py.
-    Italian: text is lemmatised before matching.
-    Multi-word keywords ("cultura gay") checked before single-word pass.
+R_self also fires on victimisation ("they called ME") — the Identity Trap
+(Ghavidel-Rajabi §4.2.2) — partially mitigated by low P on such examples.
 
 Run as module from project root:
     uv run -m raa.scoring.irec
