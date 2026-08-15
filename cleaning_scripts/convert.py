@@ -1,7 +1,14 @@
+"""
+convert.py
+
+Groups raa_clean.jsonl pairs by slur into the pairs_by_slur batch format
+(readable JSON, sorted, with per-slur counts) used by the cleaning scripts.
+"""
+
 import json
 from collections import defaultdict
 
-with open('i_rec/raa_clean.jsonl') as f:
+with open('data/processed/raa_clean.jsonl') as f:
     pairs = [json.loads(l) for l in f if l.strip()]
 
 by_slur = defaultdict(list)
@@ -27,7 +34,7 @@ output = {
     }
 }
 
-with open('i_rec/raa_clean.json', 'w', encoding='utf-8') as f:
+with open('data/processed/raa_clean.json', 'w', encoding='utf-8') as f:
     json.dump(output, f, ensure_ascii=False, indent=2)
 
 print(f"Total : {output['meta']['total_pairs']}")
